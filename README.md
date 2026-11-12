@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-101%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-112%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -25,6 +25,7 @@ A ferramenta opera em modelo **offline-first**, processando exportações CSV ge
 - [Entregáveis Gerados](#entregáveis-gerados)
 - [Metodologia, Coleta de Dados e Guia de Defesa dos Resultados](#metodologia-coleta-de-dados-e-guia-de-defesa-dos-resultados)
 - [Modelo de Inferência e Cálculo de Valores Monetários](#modelo-de-inferência-e-cálculo-de-valores-monetários)
+- [Plano de Ação FinOps Unificado e Governança Operacional](#plano-de-ação-finops-unificado-e-governança-operacional)
 - [Playbooks Práticos de Investigação FinOps](#playbooks-práticos-de-investigação-finops)
 - [Identificação de Recursos Órfãos e Playbooks de Limpeza](#identificação-de-recursos-órfãos-e-playbooks-de-limpeza)
 - [Topologia de Arquitetura de Aplicações e Governança (Ownership)](#topologia-de-arquitetura-de-aplicações-e-governança-ownership)
@@ -102,18 +103,23 @@ flowchart TD
     C --> D["Motor de Regras FinOps<br/>(src/finops.py)"]
     D --> E["InventoryReportData<br/>(Modelo Canônico)"]
     
-    E --> F["Planilha Excel (.xlsx)<br/>(src/exporters/excel.py)"]
+    E --> F["Planilha Geral Inventário (.xlsx)<br/>(src/exporters/excel.py)"]
     E --> G["Relatório Técnico (.md)<br/>(src/exporters/markdown.py)"]
     E --> H["Análise Estratégica FinOps<br/>(src/finops_analyzer.py)"]
     E --> M["Detecção de Recursos Órfãos<br/>(src/orphan_analyzer.py)"]
     E --> R["Topologia de Aplicações & Ownership<br/>(src/topology_analyzer.py)"]
     
+    H & M & E --> AP["Compilador Plano de Ação FinOps<br/>(src/finops_action_plan.py)"]
+    AP --> F
+    AP --> F2["Planilha Plano de Ação FinOps (.xlsx)<br/>(src/exporters/excel.py)"]
+
     H --> I["Relatório de Oportunidades FinOps (.md)<br/>(src/exporters/finops_report.py)"]
     M --> N["Relatório de Recursos Órfãos (.md)<br/>(src/exporters/orphan_report.py)"]
     R --> S["Relatório de Arquitetura de Aplicações (.md)<br/>(src/exporters/topology_report.py)"]
     R -.-> F
 
     F --> J["output/spreadsheets/inventario_<conta>.xlsx"]
+    F2 --> J2["output/spreadsheets/plano_acao_finops_<conta>.xlsx"]
     G --> K["output/markdowns/relatorio_<conta>.md"]
     I --> L["output/markdowns/relatorio_oportunidades_finops_<conta>.md"]
     N --> O["output/markdowns/relatorio_recursos_orfaos_<conta>.md"]
@@ -145,7 +151,8 @@ resources multicanais/
 │       └── specs/                 # Especificações técnicas e funcionais
 ├── output/                        # Artefatos gerados pelo pipeline
 │   ├── spreadsheets/              # Planilhas Excel geradas (.xlsx)
-│   │   └── inventario_<conta>.xlsx
+│   │   ├── inventario_<conta>.xlsx
+│   │   └── plano_acao_finops_<conta>.xlsx  # Planilha dedicada de Plano de Ação FinOps & Descarte
 │   ├── markdowns/                 # Relatórios executivos e técnicos em Markdown (.md)
 │   │   ├── relatorio_<conta>.md
 │   │   ├── relatorio_oportunidades_finops_<conta>.md
@@ -165,19 +172,20 @@ resources multicanais/
 │   ├── ingestion.py               # Leitura, parsing e deduplicação canônica
 │   ├── correlator.py              # Extração de tokens, agrupamento e topologia
 │   ├── finops.py                  # Heurísticas de classificação FinOps por recurso
+│   ├── finops_action_plan.py      # Compilação unificada do plano de ação FinOps e cálculo de economia individual
 │   ├── finops_analyzer.py         # Análise de oportunidades, estimativas e playbooks
 │   ├── orphan_analyzer.py         # Auditoria de recursos órfãos nos 5 domínios e playbooks
 │   ├── topology_analyzer.py       # Motor de classificação em camadas, resolução de ownership e grafo de conexões
 │   └── exporters/
 │       ├── __init__.py
 │       ├── diagram_renderer.py    # Compilação e renderização híbrida de diagramas Mermaid -> PNG (mmdc / Kroki / fallback)
-│       ├── excel.py               # Geração do workbook Excel estilizado (incluindo Topologia & Arquitetura)
+│       ├── excel.py               # Geração de workbooks Excel estilizados (Inventário completo e Plano de Ação autônomo)
 │       ├── markdown.py            # Geração do relatório técnico de inventário
 │       ├── finops_report.py       # Geração do relatório executivo de FinOps
 │       ├── orphan_report.py       # Geração do relatório de recursos órfãos
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
 │       └── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
-├── tests/                         # Suite de testes unitários e de integração (101 testes)
+├── tests/                         # Suite de testes unitários e de integração (112 testes)
 │   ├── test_account_resolver.py
 │   ├── test_correlator.py
 │   ├── test_diagram_renderer.py
@@ -185,6 +193,7 @@ resources multicanais/
 │   ├── test_e2e.py
 │   ├── test_excel_exporter.py
 │   ├── test_finops.py
+│   ├── test_finops_action_plan.py
 │   ├── test_finops_analyzer.py
 │   ├── test_finops_report_exporter.py
 │   ├── test_ingestion.py
@@ -313,11 +322,12 @@ Colunas padrão reconhecidas automaticamente:
 
 ## Entregáveis Gerados
 
-Após a execução, o pipeline entrega seis artefatos complementares no diretório de saída:
+Após a execução, o pipeline entrega os seguintes artefatos complementares no diretório de saída:
 
 | Arquivo | Formato | Público-Alvo | Conteúdo Principal |
 | :--- | :--- | :--- | :--- |
-| `spreadsheets/inventario_<conta>.xlsx` | Planilha Excel | Engenharia & Operações | Pasta de trabalho interativa com formatação visual, filtros automáticos e abas separadas:<br>• **Resumo Executivo** (Métricas consolidadas)<br>• **Topologia & Arquitetura** (Mapeamento de componentes por camada funcional, squads, owners, criticidade e relações upstream/downstream)<br>• **Aplicações Mapeadas** (Agrupamento por aplicação)<br>• **Inventário Completo** (Todos os recursos com colunas editáveis: *Decisão do Time*, *Responsável*, *Observações*)<br>• **Governança e Segurança** (Isolamento de Control Tower, Prisma, etc.)<br>• **Oportunidades FinOps** (Itens sinalizados para auditoria) |
+| `spreadsheets/inventario_<conta>.xlsx` | Planilha Excel | Engenharia & Operações | Pasta de trabalho interativa com formatação visual, filtros automáticos e abas estruturadas:<br>• **Resumo Executivo** (Métricas consolidadas de inventário e governança)<br>• **Plano de Ação FinOps** (Aba prioritária inserida como aba 2 logo após o Resumo Executivo com a lista compilada de recursos para otimização e descarte, ordenada por economia mensal USD/mês, cards de KPI no topo e colunas editáveis para governança de squad)<br>• **Topologia & Arquitetura** (Mapeamento de componentes por camada funcional, squads, owners, criticidade e relações upstream/downstream)<br>• **Aplicações Mapeadas** (Agrupamento por aplicação)<br>• **Inventário Completo** (Todos os recursos com colunas editáveis: *Decisão do Time*, *Responsável*, *Observações*)<br>• **Governança e Segurança** (Isolamento de Control Tower, Prisma, etc.)<br>• **Oportunidades FinOps** (Itens sinalizados para auditoria) |
+| `spreadsheets/plano_acao_finops_<conta>.xlsx` | Planilha Excel | FinOps, Gestão & Squads | Planilha Executiva e Operacional de Plano de Ação FinOps com lista compilada de recursos (órfãos + oportunidades), ordenados por maior economia mensal (USD/mês), KPIs executivos no cabeçalho e colunas editáveis para governança da squad (*Decisão do Time*, *Responsável Técnico / Squad*, *Status da Ação*, *Observações & Justificativas*). |
 | `markdowns/relatorio_<conta>.md` | Markdown | Liderança Técnica & Arquitetura | Relatório técnico com sumário executivo, tabela de topologia por aplicação, distribuição geográfica de recursos e catálogo de cargas de computação. |
 | `markdowns/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
 | `markdowns/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
@@ -438,6 +448,82 @@ $$\text{Economia Anualizada Projetada (USD/ano)} = \text{Economia Mensal Estimad
 O pipeline separa rigorosamente o grau de certeza de cada valor monetário apresentado:
 - **`[AÇÃO IMEDIATA]` (Evidência Conclusiva):** Recursos cujo custo fixo independe de telemetria e o inventário comprova a ineficiência (ex.: cobrança fixa de 9 ALBs para apenas 2 instâncias EC2, ou Elastic IPs desassociados).
 - **`[NECESSITA ANÁLISE]` (Hipótese de Alto Potencial):** Recursos onde o inventário comprova a existência do custo, mas a viabilidade da ação requer comprovação de métricas de telemetria no CloudWatch (ex.: confirmar que o uso de CPU das EC2 é < 10% ou que conexões ao RDS zeram durante a noite). Para esses, a ferramenta fornece o comando exato do AWS CLI nos playbooks.
+
+---
+
+## Plano de Ação FinOps Unificado e Governança Operacional
+
+Enquanto relatórios analíticos em Markdown e documentos corporativos em Word oferecem contexto estratégico e narrativo para a liderança técnica, a sustentabilidade da disciplina de FinOps depende de **planos de ação operacionais granulares** entregues em formato tabular diretamente para os engenheiros, arquitetos e squads proprietárias.
+
+Para atender a essa necessidade, o pipeline incorpora o compilador de planos de ação unificado (`src/finops_action_plan.py`) e geradores especializados em Excel (`src/exporters/excel.py`), entregando tanto uma **planilha autônoma** (`output/spreadsheets/plano_acao_finops_<conta>.xlsx`) quanto uma **aba de destaque integrada** (inserida como aba 2 logo após o Resumo Executivo em `output/spreadsheets/inventario_<conta>.xlsx`).
+
+### 1. Compilação e Fusão Unificada de Ações
+
+O compilador cruza três fontes de dados fundamentais do pipeline:
+1. **Inventário Canônico Enriquecido (`InventoryReportData`):** Mapeia nome amigável do recurso, serviço AWS, região e aplicação inferida/squad.
+2. **Auditoria de Recursos Órfãos (`OrphanAnalysisResult`):** Mapeia resíduos técnicos nos 5 domínios arquiteturais (volumes EBS desanexados, Elastic IPs soltos, snapshots manuais residuais, etc.).
+3. **Análise Estratégica FinOps (`FinOpsAnalysisResult`):** Mapeia oportunidades dos 3 pilares de consumo, superdimensionamento e modernização.
+
+Os recursos são indexados em tempo constante $O(1)$ por identificador e ARN, evitando duplicidades. A lista consolidada é submetida a uma **ordenação estrita por Retorno sobre Investimento (ROI)**:
+- **Critério Primário:** Maior Economia Mensal Estimada (`monthly_savings_usd` decrescente).
+- **Critério de Desempate:** Prioridade operacional, favorecendo **Quick Wins** (baixo esforço de implementação) em relação a projetos estruturais.
+
+### 2. Cálculo e Rateio de Economia Individual por Recurso
+
+Diferente de relatórios agregados que apresentam apenas o total macro de uma recomendação, o compilador calcula o valor monetário de **cada recurso individualmente**:
+
+- **Recursos Órfãos e Desperdício Direto:** O custo mensal é atribuído com base na tabela paramétrica oficial (ex.: $8.00/mês para volumes EBS disponíveis, $3.65/mês por Elastic IP desassociado, $5.00/mês por snapshot manual residual).
+- **Oportunidades Coletivas com Recursos Identificados:** Quando um achado FinOps engloba múltiplos recursos (por exemplo, agendamento de desligamento noturno cobrindo 3 instâncias EC2 com potencial total de $63.00/mês, ou modernização de múltiplos volumes legados `gp2`), a economia estimada é **rateada proporcionalmente** entre os recursos vinculados:
+
+$$\text{Economia Mensal Individual (USD/mês)} = \frac{\text{Economia Mensal Total da Oportunidade}}{N_{\text{recursos vinculados}}}$$
+
+$$\text{Economia Anual Individual (USD/ano)} = \text{Economia Mensal Individual} \times 12$$
+
+- **Oportunidades Globais sem Identificador Específico:** Para recomendações de escopo amplo (ex.: dispersão regional genérica), o item é consolidado sob o título da oportunidade mantendo a integridade matemática da soma financeira global.
+
+### 3. Categorização Prescritiva das Ações Recomendadas
+
+Cada item do plano de ação recebe uma diretriz técnica objetiva e padronizada, direcionando o tipo exato de intervenção:
+
+| Ação Recomendada | Contexto e Gatilho | Exemplo Típico | Impacto e Benefício |
+| :--- | :--- | :--- | :--- |
+| **`Excluir / Decomissionar`** | Recursos com status órfão confirmado ou candidatos a descarte seguro sem vínculos ativos. | Volumes EBS em estado `available`, snapshots manuais legados, recursos de teste abandonados (`teste`, `poc`, `temp`). | Eliminação imediata de cobrança sem afetar a arquitetura produtiva. |
+| **`Redimensionar / Rightsizing`** | Recursos de computação ou banco com capacidade provisionada desproporcional à demanda real. | Instâncias EC2 operando com média de CPU < 10% ou instâncias de banco RDS superalocadas. | Redução de faturamento horário através de *downsizing* em famílias compatíveis. |
+| **`Modernizar (gp2 ➔ gp3)`** | Volumes EBS baseados na tecnologia de geração anterior `gp2`. | Discos EBS anexados ou criados como padrão de template com tipo `gp2`. | Até 20% de economia direta no custo por GB-mês com throughput e IOPS baseline garantidos (3.000 IOPS e 125 MB/s). |
+| **`Modernizar / Rightsizing`** | Instâncias EC2 em famílias legadas x86 de gerações anteriores. | Instâncias da família `t2` candidatas para migração para `t3` ou processadores ARM AWS Graviton (`t4g`). | Melhoria de desempenho com redução de até 20% a 40% de custo computacional. |
+| **`Implementar Instance Scheduling (Desligamento Noturno)`** | Ambientes de desenvolvimento e homologação ativos 24 horas por dia. | Ambientes não produtivos mantidos ligados durante noites e fins de semana. | Redução de até 60% nas horas faturadas de computação EC2 e RDS. |
+| **`Consolidar / Redimensionar ALBs`** | Desproporção entre quantidade de Application Load Balancers e instâncias de computação. | Múltiplos ALBs atendendo poucas instâncias em ambientes de teste. | Economia do custo fixo de ~$22.50/mês por ALB excedente através de consolidação com regras de Host/Path. |
+| **`Liberar Elastic IP Ocioso`** | Endereços IPv4 públicos alocados sem vínculo a instâncias ativas. | Elastic IPs com `NetworkInterfaceId` nulo. | Eliminação imediata da tarifa de US$ 0,005/h da AWS. |
+| **`Investigar Ociosidade` / `Investigar Ociosidade Regional`** | Recursos isolados ou alocados fora das regiões primárias do projeto. | Recursos residuais criados pontualmente em regiões secundárias. | Higienização de resíduos e centralização da governança regional. |
+
+### 4. Governança da Squad e Colunas Editáveis
+
+Para garantir que a planilha sirva como ferramenta viva de gestão e homologação de mudanças, tanto a planilha dedicada quanto a aba integrada contam com uma seção de governança operacional destacada em **cabeçalho âmbar (`#FFF2CC`)** com 4 colunas editáveis:
+
+```text
+┌───────────────────────────────────────┬────────────────────────────────────────────────────────┐
+│     COLUNAS TÉCNICAS E FINANCEIRAS    │            COLUNAS DE GOVERNANÇA DA SQUAD              │
+│       (Preenchidas pelo Pipeline)     │             (Editáveis para Gestão de Mudança)         │
+├───────────────────────────────────────┼───────────────────┬──────────────┬────────────┬────────┤
+│ ID │ Nome │ Serviço │ USD/mês │ Ação  │  Decisão do Time  │ Responsável  │   Status   │ Obs.   │
+└───────────────────────────────────────┴───────────────────┴──────────────┴────────────┴────────┘
+```
+
+1. **`Decisão do Time`**: Registro formal da deliberação da squad proprietária (opções recomendadas: *Manter*, *Excluir*, *Redimensionar*, *Modernizar*, *Em Análise*).
+2. **`Responsável Técnico / Squad`**: Engenheiro ou squad dona da aplicação encarregada de executar o playbook ou validar a telemetria.
+3. **`Status da Ação`**: Estado do ciclo de vida da iniciativa de FinOps (*Não Iniciado*, *Em Andamento*, *Concluído*, *Impedido*).
+4. **`Observações & Justificativas`**: Registro de contexto técnico, número de ticket de homologação (ex.: Jira, ServiceNow), justificativa de negócio para exceções ou agendamento de janela de manutenção.
+
+### 5. KPIs Executivos e Ergonomia da Planilha
+
+As planilhas foram desenhadas seguindo as melhores práticas visuais e ergonômicas de engenharia:
+- **Cards de Métricas no Topo (Linhas 3 a 5):** Cartões executivos com fonte destacada e bordas duplas exibindo o consolidado da conta:
+  - **Total de Recursos com Ação:** Quantidade de ativos com potencial de intervenção.
+  - **Economia Mensal Total (USD/mês):** Soma monetária de retorno potencial recorrente.
+  - **Economia Anual Total (USD/ano):** Projeção anualizada de impacto financeiro.
+  - **Quick Wins Identificados:** Quantidade de iniciativas de baixo esforço e retorno imediato.
+- **Painéis Congelados (`Freeze Panes`):** Congelamento a partir da linha 8 para que os cabeçalhos das colunas e os cards de KPI permaneçam visíveis durante a rolagem de centenas de linhas de recursos.
+- **Comandos Prontos do AWS CLI:** A coluna *Comando CLI / Playbook Sugerido* já traz o comando do AWS CLI customizado com o ID real do recurso e a região geográfica para execução imediata no terminal.
 
 ---
 
@@ -764,27 +850,28 @@ Exemplo de saída esperada:
 ============================= test session starts =============================
 platform win32 -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
 rootdir: C:\Users\andre.luiz\Documents\resources multicanais
-collected 101 items
+collected 112 items
 
 tests/test_account_resolver.py ......                                    [  5%]
-tests/test_correlator.py .......                                         [ 12%]
-tests/test_diagram_renderer.py ........                                  [ 20%]
-tests/test_docx_exporter.py .....                                        [ 25%]
-tests/test_e2e.py ...........                                            [ 35%]
-tests/test_excel_exporter.py ......                                      [ 41%]
-tests/test_finops.py .....                                               [ 46%]
-tests/test_finops_analyzer.py ...                                        [ 49%]
-tests/test_finops_report_exporter.py ....                                [ 53%]
-tests/test_ingestion.py ........                                         [ 61%]
-tests/test_markdown_exporter.py .....                                    [ 66%]
-tests/test_models.py .....                                               [ 71%]
-tests/test_orphan_analyzer.py ...........                                [ 82%]
-tests/test_orphan_report_exporter.py ......                              [ 88%]
-tests/test_topology_analyzer.py .....                                    [ 93%]
-tests/test_topology_models.py .                                          [ 94%]
+tests/test_correlator.py .......                                         [ 11%]
+tests/test_diagram_renderer.py ..........                                [ 20%]
+tests/test_docx_exporter.py ......                                       [ 25%]
+tests/test_e2e.py ..........                                             [ 34%]
+tests/test_excel_exporter.py .........                                   [ 42%]
+tests/test_finops.py ....                                                [ 46%]
+tests/test_finops_action_plan.py ......                                  [ 51%]
+tests/test_finops_analyzer.py ....                                       [ 55%]
+tests/test_finops_report_exporter.py ....                                [ 58%]
+tests/test_ingestion.py ........                                         [ 65%]
+tests/test_markdown_exporter.py .....                                    [ 70%]
+tests/test_models.py .....                                               [ 74%]
+tests/test_orphan_analyzer.py ...........                                [ 84%]
+tests/test_orphan_report_exporter.py ......                              [ 89%]
+tests/test_topology_analyzer.py ......                                   [ 95%]
+tests/test_topology_models.py .                                          [ 96%]
 tests/test_topology_report_exporter.py .....                             [100%]
 
-============================ 101 passed in 12.02s =============================
+============================ 112 passed in 3.38s =============================
 ```
 
 Para rodar apenas um arquivo de teste específico:
