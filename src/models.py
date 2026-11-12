@@ -8,11 +8,11 @@ class ResourceRecord:
     resource_type: str
     region: str
     aws_account: str
-    application_raw: str
-    cfn_resource_type: str
-    last_reported_at: str
-    service: str
-    tags: str
+    application_raw: str = "-"
+    cfn_resource_type: str = "-"
+    last_reported_at: str = "-"
+    service: str = "-"
+    tags: str = "0"
     resource_name: str = "-"
     source_files: List[str] = field(default_factory=list)
     macro_domain: str = "A Classificar"
@@ -219,5 +219,22 @@ class TopologyAnalysisResult:
         if self.account_name and self.account_name != self.account_id:
             return f"Conta {self.account_name} ({self.account_id})"
         return f"Conta {self.account_id}"
+
+
+@dataclass
+class FinOpsActionItem:
+    resource_id: str
+    resource_name: str
+    service: str
+    region: str
+    inferred_app: str
+    category: str
+    recommended_action: str
+    priority: str
+    monthly_savings_usd: float
+    annual_savings_usd: float
+    rationale: str
+    playbook_command: str
+
 
 
