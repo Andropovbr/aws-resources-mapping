@@ -548,8 +548,9 @@ def test_generate_action_plan_workbook_standalone(tmp_path: Path):
     # Freeze panes at A8
     assert ws.freeze_panes == "A8"
 
-    # Auto-filter enabled
+    # Auto-filter enabled anchored at Row 7
     assert ws.auto_filter.ref is not None
+    assert ws.auto_filter.ref.startswith("A7:P")
 
     # Headers at Row 7
     assert ws.cell(row=7, column=1).value == "Identificador do Recurso"

@@ -145,8 +145,8 @@ def _populate_action_plan_sheet(
 
     # 2. KPI cards at Rows 2-5: Total Recursos, Economia Mensal, Economia Anual, Quick Wins, Itens Exclusão
     total_resources = len(action_plan)
-    total_monthly = sum(item.monthly_savings_usd for item in action_plan)
-    total_annual = sum(item.annual_savings_usd for item in action_plan)
+    total_monthly = round(sum(item.monthly_savings_usd for item in action_plan), 2)
+    total_annual = round(sum(item.annual_savings_usd for item in action_plan), 2)
     quick_wins = sum(1 for item in action_plan if "quick win" in (item.priority or "").lower())
     delete_items = sum(
         1 for item in action_plan
@@ -293,8 +293,8 @@ def _populate_action_plan_sheet(
             if col_idx in (9, 10):
                 cell.number_format = "$#,##0.00"
 
-    # 5. Auto-filter
-    ws.auto_filter.ref = ws.dimensions
+    # 5. Auto-filter (anchored at Row 7 headers so KPI cards in rows 1-5 remain protected)
+    ws.auto_filter.ref = f"A7:P{max(7, ws.max_row)}"
 
     # 6. Freeze panes at Row 8
     ws.freeze_panes = "A8"

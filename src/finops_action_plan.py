@@ -214,12 +214,13 @@ def build_finops_action_plan(
                 cmd = finops_pb_map[opp.playbook_id].aws_cli_command or ""
 
             if opp.resource_identifiers:
-                n_res = len(opp.resource_identifiers)
+                unique_res_ids = list(dict.fromkeys(opp.resource_identifiers))
+                n_res = len(unique_res_ids)
                 total_savings = opp.estimated_monthly_savings_usd or 0.0
                 each_savings = round(total_savings / n_res, 2) if n_res > 0 else 0.0
                 each_annual = round(each_savings * 12.0, 2)
 
-                for res_id in opp.resource_identifiers:
+                for res_id in unique_res_ids:
                     rec = inv_by_id.get(res_id)
                     if rec:
                         res_name = rec.resource_name
@@ -280,7 +281,7 @@ def build_finops_action_plan(
     # 5. Deduplicação (recurso + ação recomendada) mantendo a maior economia
     deduped: Dict[tuple, FinOpsActionItem] = {}
     for item in raw_items:
-        key = (item.resource_id.strip().lower(), item.recommended_action.strip().lower())
+        key = ((item.resource_id or "").strip().lower(), (item.recommended_action or "").strip().lower())
         if key in deduped:
             if item.monthly_savings_usd > deduped[key].monthly_savings_usd:
                 deduped[key] = item
