@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import docx
 from docx.shared import Inches, Pt, RGBColor
@@ -9,6 +9,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+
+from src.exporters.diagram_renderer import render_mermaid_to_png
 
 
 def _set_cell_background(cell, fill_hex: str) -> None:
@@ -124,7 +126,12 @@ def _render_table(doc: docx.Document, table_lines: List[str]) -> None:
     spacer.paragraph_format.space_after = Pt(6)
 
 
-def convert_markdown_to_docx(markdown_path: str, output_docx_path: str) -> str:
+def convert_markdown_to_docx(
+    markdown_path: str,
+    output_docx_path: str,
+    diagrams_dir: Optional[str] = None,
+    allow_web_diagrams: bool = True
+) -> str:
     """
     Converte um relatório em formato Markdown para um documento Word (.docx)
     com estilização executiva profissional (títulos, tabelas, blocos de código e alertas).
@@ -150,8 +157,11 @@ def convert_markdown_to_docx(markdown_path: str, output_docx_path: str) -> str:
 
     in_code_block = False
     code_block_lines: List[str] = []
+    code_block_lang = ""
     in_table = False
     table_lines: List[str] = []
+    current_context = ""
+    diagram_counter = 1
 
     def flush_table():
         nonlocal in_table, table_lines
@@ -161,19 +171,72 @@ def convert_markdown_to_docx(markdown_path: str, output_docx_path: str) -> str:
             in_table = False
 
     def flush_code_block():
-        nonlocal in_code_block, code_block_lines
-        if in_code_block and code_block_lines:
-            code_text = "".join(code_block_lines).rstrip()
-            p = doc.add_paragraph()
-            p.paragraph_format.left_indent = Inches(0.25)
-            p.paragraph_format.right_indent = Inches(0.25)
-            p.paragraph_format.space_before = Pt(4)
-            p.paragraph_format.space_after = Pt(8)
-            run = p.add_run(code_text)
-            run.font.name = 'Consolas'
-            run.font.size = Pt(8.5)
-            run.font.color.rgb = RGBColor(34, 34, 34)
+        nonlocal in_code_block, code_block_lines, code_block_lang, diagram_counter
+        if in_code_block:
+            if code_block_lines:
+                code_text = "".join(code_block_lines).rstrip()
+                rendered_image = False
+
+                if code_block_lang == "mermaid":
+                    try:
+                        target_dir = Path(diagrams_dir) if diagrams_dir else Path(output_docx_path).resolve().parent.parent / "diagrams"
+                        target_dir.mkdir(parents=True, exist_ok=True)
+                        safe_context = re.sub(r'[^a-zA-Z0-9_-]+', '_', current_context.lower()).strip('_')
+                        if not safe_context:
+                            safe_context = "geral"
+                        img_filename = f"diagrama_arquitetura_{safe_context}_{diagram_counter}.png"
+                        img_path = target_dir / img_filename
+
+                        rendered_path = render_mermaid_to_png(
+                            code_text,
+                            img_path,
+                            allow_web=allow_web_diagrams
+                        )
+                        diagram_counter += 1
+
+                        if rendered_path and Path(rendered_path).exists():
+                            p_img = doc.add_paragraph()
+                            p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                            p_img.paragraph_format.space_before = Pt(8)
+                            p_img.paragraph_format.space_after = Pt(2)
+                            run_img = p_img.add_run()
+                            run_img.add_picture(str(rendered_path), width=Inches(6.0))
+
+                            caption_ctx = current_context.strip()
+                            if ":" in caption_ctx:
+                                caption_text = caption_ctx.split(":", 1)[-1].strip()
+                            else:
+                                caption_text = caption_ctx
+
+                            caption_str = f"Figura: Diagrama de Topologia & Arquitetura — {caption_text}" if caption_text else "Figura: Diagrama de Topologia & Arquitetura"
+                            p_caption = doc.add_paragraph()
+                            p_caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                            p_caption.paragraph_format.space_before = Pt(2)
+                            p_caption.paragraph_format.space_after = Pt(8)
+                            run_caption = p_caption.add_run(caption_str)
+                            run_caption.italic = True
+                            run_caption.font.name = 'Segoe UI'
+                            run_caption.font.size = Pt(8.5)
+                            run_caption.font.color.rgb = RGBColor(128, 128, 128)
+
+                            rendered_image = True
+                    except Exception as exc:
+                        print(f"[AVISO] Falha ao renderizar/inserir diagrama mermaid: {exc}")
+                        rendered_image = False
+
+                if not rendered_image:
+                    p = doc.add_paragraph()
+                    p.paragraph_format.left_indent = Inches(0.25)
+                    p.paragraph_format.right_indent = Inches(0.25)
+                    p.paragraph_format.space_before = Pt(4)
+                    p.paragraph_format.space_after = Pt(8)
+                    run = p.add_run(code_text)
+                    run.font.name = 'Consolas'
+                    run.font.size = Pt(8.5)
+                    run.font.color.rgb = RGBColor(34, 34, 34)
+
             code_block_lines = []
+            code_block_lang = ""
             in_code_block = False
 
     for line in lines:
@@ -186,6 +249,7 @@ def convert_markdown_to_docx(markdown_path: str, output_docx_path: str) -> str:
             else:
                 flush_table()
                 in_code_block = True
+                code_block_lang = stripped[3:].strip().lower()
                 code_block_lines = []
             continue
 
@@ -211,22 +275,25 @@ def convert_markdown_to_docx(markdown_path: str, output_docx_path: str) -> str:
 
         # Títulos (# ...)
         if stripped.startswith('# '):
+            current_context = stripped[2:].strip()
             h = doc.add_heading(level=1)
             h.paragraph_format.space_before = Pt(14)
             h.paragraph_format.space_after = Pt(6)
-            _add_formatted_runs(h, stripped[2:].strip())
+            _add_formatted_runs(h, current_context)
             continue
         elif stripped.startswith('## '):
+            current_context = stripped[3:].strip()
             h = doc.add_heading(level=2)
             h.paragraph_format.space_before = Pt(12)
             h.paragraph_format.space_after = Pt(4)
-            _add_formatted_runs(h, stripped[3:].strip())
+            _add_formatted_runs(h, current_context)
             continue
         elif stripped.startswith('### '):
+            current_context = stripped[4:].strip()
             h = doc.add_heading(level=3)
             h.paragraph_format.space_before = Pt(8)
             h.paragraph_format.space_after = Pt(3)
-            _add_formatted_runs(h, stripped[4:].strip())
+            _add_formatted_runs(h, current_context)
             continue
         elif stripped.startswith('#### '):
             h = doc.add_heading(level=4)

@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import patch
 import docx
 import pytest
 
@@ -73,3 +74,79 @@ def test_convert_markdown_to_docx_nested_dir(tmp_path: Path):
 
     convert_markdown_to_docx(str(md_file), str(nested_docx))
     assert nested_docx.exists()
+
+
+def test_convert_markdown_to_docx_with_mermaid_image(tmp_path: Path):
+    md_file = tmp_path / "topo.md"
+    docx_file = tmp_path / "docs" / "topo.docx"
+    diagrams_dir = tmp_path / "diagrams"
+
+    content = (
+        "# Relatório de Topologia\n\n"
+        "## Aplicação: Sistema de Vendas\n\n"
+        "```mermaid\n"
+        "flowchart LR\n"
+        "  ALB[Load Balancer] --> App[Instância EC2]\n"
+        "```\n\n"
+        "Texto subsequente.\n"
+    )
+    md_file.write_text(content, encoding="utf-8")
+
+    fake_png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+        b"\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\xdacd\xf8\xcfP\x0f\x00\x03\x86\x01\x80Z4}k"
+        b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    def fake_render(code, out_path, **kwargs):
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(fake_png)
+        return p
+
+    with patch("src.exporters.docx_report.render_mermaid_to_png", side_effect=fake_render):
+        res = convert_markdown_to_docx(
+            str(md_file),
+            str(docx_file),
+            diagrams_dir=str(diagrams_dir),
+            allow_web_diagrams=True
+        )
+        assert Path(res).exists()
+
+        doc = docx.Document(res)
+        # Verifica se inline_shapes contém a imagem inserida
+        assert len(doc.inline_shapes) >= 1
+        # Verifica se legenda foi gerada
+        texts = [p.text for p in doc.paragraphs]
+        assert any("Figura: Diagrama de Topologia & Arquitetura" in t for t in texts)
+
+
+def test_convert_markdown_to_docx_with_mermaid_fallback_to_text(tmp_path: Path):
+    md_file = tmp_path / "fallback.md"
+    docx_file = tmp_path / "docs" / "fallback.docx"
+
+    content = (
+        "## Aplicação: Legado\n\n"
+        "```mermaid\n"
+        "flowchart LR\n"
+        "  A --> B\n"
+        "```\n"
+    )
+    md_file.write_text(content, encoding="utf-8")
+
+    # Renderizador retorna None simulando erro ou offline
+    with patch("src.exporters.docx_report.render_mermaid_to_png", return_value=None):
+        res = convert_markdown_to_docx(
+            str(md_file),
+            str(docx_file),
+            allow_web_diagrams=False
+        )
+        assert Path(res).exists()
+
+        doc = docx.Document(res)
+        # Nenhuma imagem inserida
+        assert len(doc.inline_shapes) == 0
+        # Texto Consolas preservado no parágrafo
+        texts = [p.text for p in doc.paragraphs]
+        assert any("flowchart LR" in t for t in texts)
+
