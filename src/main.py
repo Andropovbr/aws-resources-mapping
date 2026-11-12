@@ -11,7 +11,7 @@ from src.finops import evaluate_finops_rules
 from src.finops_analyzer import analyze_finops_opportunities
 from src.orphan_analyzer import analyze_orphaned_resources
 from src.topology_analyzer import analyze_application_topology
-from src.exporters.excel import generate_excel_workbook
+from src.exporters.excel import generate_excel_workbook, generate_action_plan_workbook
 from src.exporters.markdown import generate_markdown_report
 from src.exporters.finops_report import export_finops_opportunities_markdown
 from src.exporters.orphan_report import export_orphan_report_markdown
@@ -19,8 +19,9 @@ from src.exporters.topology_report import export_topology_report_markdown
 from src.exporters.docx_report import convert_markdown_to_docx
 from src.models import InventoryReportData
 from src.account_resolver import resolve_account_info
+from src.finops_action_plan import build_finops_action_plan
 
-def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: str = "", no_diagram_images: bool = False) -> Tuple[str, str, str, str, str]:
+def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: str = "", no_diagram_images: bool = False) -> Tuple[str, str, str, str, str, str]:
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     spreadsheets_dir = out_path / "spreadsheets"
@@ -91,12 +92,6 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     export_topology_report_markdown(topology_analysis, topology_md_path)
     print(f"[OK] Relatório executivo de arquitetura e topologia gerado: {topology_md_path}")
 
-    print(f"[*] Gerando pasta de trabalho Excel: {excel_file}")
-    generate_excel_workbook(report_data, excel_file, topology_analysis=topology_analysis)
-
-    print(f"[*] Gerando relatório executivo Markdown: {md_file}")
-    generate_markdown_report(report_data, md_file)
-
     # 5. Análise Estratégica de Oportunidades FinOps
     finops_analysis = analyze_finops_opportunities(report_data)
     export_finops_opportunities_markdown(finops_analysis, finops_opp_md_path)
@@ -106,6 +101,21 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     orphan_analysis = analyze_orphaned_resources(report_data)
     export_orphan_report_markdown(orphan_analysis, orphan_md_path)
     print(f"[OK] Relatório executivo de recursos órfãos gerado: {orphan_md_path}")
+
+    # Compilação do Plano de Ação FinOps integrado
+    action_plan = build_finops_action_plan(finops_analysis, orphan_analysis, report_data)
+    print(f"[+] Plano de Ação FinOps compilado: {len(action_plan)} recursos identificados com potencial de otimização/descarte")
+
+    print(f"[*] Gerando pasta de trabalho Excel: {excel_file}")
+    generate_excel_workbook(report_data, excel_file, topology_analysis=topology_analysis, action_plan=action_plan)
+
+    # Planilha dedicada de Plano de Ação FinOps
+    action_plan_excel_file = str(spreadsheets_dir / f"plano_acao_finops_{clean_account_name}.xlsx")
+    generate_action_plan_workbook(action_plan, action_plan_excel_file, account_display=account_info.display_title)
+    print(f"[OK] Planilha dedicada de Plano de Ação FinOps gerada: {action_plan_excel_file}")
+
+    print(f"[*] Gerando relatório executivo Markdown: {md_file}")
+    generate_markdown_report(report_data, md_file)
 
     # 7. Exportação em Formato Word (.docx) na subpasta docs/
     tech_docx = str(docs_dir / f"relatorio_{clean_account_name}.docx")
@@ -141,7 +151,7 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     print(f"[OK] Documentos Word (.docx) gerados com sucesso na pasta: {docs_dir}")
 
     print("[✓] Processamento concluído com sucesso!")
-    return excel_file, md_file, finops_opp_md_path, orphan_md_path, topology_md_path
+    return excel_file, md_file, finops_opp_md_path, orphan_md_path, topology_md_path, action_plan_excel_file
 
 def main():
     parser = argparse.ArgumentParser(description="Mapeador de Recursos AWS e FinOps Pipeline")

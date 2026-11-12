@@ -1,6 +1,7 @@
 import sys
 import pytest
 from pathlib import Path
+import openpyxl
 from src.main import run_pipeline, main
 
 def test_run_pipeline_end_to_end(tmp_path: Path):
@@ -11,7 +12,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     
     out_dir = tmp_path / "output"
     
-    excel_path, md_path, finops_path, orphan_path, topology_path = run_pipeline(
+    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path = run_pipeline(
         input_dir=str(tmp_path),
         output_dir=str(out_dir),
         account="testaccount"
@@ -42,6 +43,16 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     assert Path(topology_path).parent.name == "markdowns"
     topo_content = Path(topology_path).read_text(encoding="utf-8")
     assert "Relatório de Arquitetura de Aplicações, Topologia e Governança" in topo_content
+
+    # Action Plan standalone spreadsheet verification
+    assert Path(action_plan_path).exists()
+    assert Path(action_plan_path).name == "plano_acao_finops_testaccount.xlsx"
+    assert Path(action_plan_path).parent.name == "spreadsheets"
+
+    # Action Plan sheet in consolidated inventory spreadsheet
+    wb = openpyxl.load_workbook(excel_path)
+    assert "Plano de Ação FinOps" in wb.sheetnames
+    assert wb.sheetnames[1] == "Plano de Ação FinOps"
 
     # DOCX reports verification in output/docs/
     docs_dir = out_dir / "docs"
@@ -77,6 +88,7 @@ def test_main_cli(tmp_path: Path, monkeypatch):
     main()
     
     assert (out_dir / "spreadsheets" / "inventario_test-account.xlsx").exists()
+    assert (out_dir / "spreadsheets" / "plano_acao_finops_test-account.xlsx").exists()
     assert (out_dir / "markdowns" / "relatorio_test-account.md").exists()
     assert (out_dir / "markdowns" / "relatorio_oportunidades_finops_test-account.md").exists()
     assert (out_dir / "markdowns" / "relatorio_recursos_orfaos_test-account.md").exists()
@@ -165,16 +177,17 @@ def test_pipeline_e2e_includes_topology(tmp_path: Path):
 
     out_dir = tmp_path / "output"
     res = run_pipeline(input_dir=str(tmp_path), output_dir=str(out_dir))
-    assert len(res) == 5
-    excel_path, md_path, finops_path, orphan_path, topology_path = res
+    assert len(res) == 6
+    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path = res
 
     assert Path(topology_path).exists()
+    assert Path(action_plan_path).exists()
     topo_docx = out_dir / "docs" / Path(topology_path).name.replace(".md", ".docx")
     assert topo_docx.exists()
 
-    import openpyxl
     wb = openpyxl.load_workbook(excel_path)
     assert "Topologia & Arquitetura" in wb.sheetnames
+    assert "Plano de Ação FinOps" in wb.sheetnames
 
 def test_main_cli_with_catalog_flag(tmp_path: Path, monkeypatch):
     csv_file = tmp_path / "resources.csv"
