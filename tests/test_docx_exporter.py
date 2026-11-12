@@ -98,8 +98,10 @@ def test_convert_markdown_to_docx_with_mermaid_image(tmp_path: Path):
         b"\x00\x00\x00\x00IEND\xaeB`\x82"
     )
 
+    captured_paths = []
     def fake_render(code, out_path, **kwargs):
         p = Path(out_path)
+        captured_paths.append(p)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(fake_png)
         return p
@@ -112,6 +114,9 @@ def test_convert_markdown_to_docx_with_mermaid_image(tmp_path: Path):
             allow_web_diagrams=True
         )
         assert Path(res).exists()
+        assert len(captured_paths) == 1
+        # Verifica normalização NFKD sem acentos (ç -> c, ã -> a)
+        assert "aplicacao_sistema_de_vendas" in captured_paths[0].name
 
         doc = docx.Document(res)
         # Verifica se inline_shapes contém a imagem inserida

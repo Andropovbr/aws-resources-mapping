@@ -101,3 +101,58 @@ def test_render_mermaid_via_local_mmdc(tmp_path: Path):
             assert result == out_file
             assert out_file.exists()
             assert out_file.read_bytes() == fake_png
+
+def test_render_mermaid_urlsafe_base64_for_mermaid_ink(tmp_path: Path):
+    out_file = tmp_path / "urlsafe.png"
+    fake_png = b"\x89PNG\r\n\x1a\n" + b"mermaidinkbytes"
+    mermaid_code = "flowchart LR\n  A --> B\n  C --> D???"
+
+    # Em base64 padrão, esse código gera '+' ou '/' e padding '='
+    import base64
+    std_b64 = base64.b64encode(mermaid_code.encode("utf-8")).decode("ascii")
+    assert "/" in std_b64 or "+" in std_b64 or std_b64.endswith("=")
+
+    mock_success_resp = MagicMock()
+    mock_success_resp.read.return_value = fake_png
+    mock_success_resp.__enter__.return_value = mock_success_resp
+
+    requested_urls = []
+
+    def side_effect(req, *args, **kwargs):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        requested_urls.append(url)
+        if "kroki.io" in url:
+            raise urllib.error.URLError("Kroki offline")
+        return mock_success_resp
+
+    with patch("shutil.which", return_value=None):
+        with patch("urllib.request.urlopen", side_effect=side_effect):
+            result = render_mermaid_to_png(mermaid_code, out_file, allow_web=True)
+            assert result == out_file
+            assert out_file.exists()
+            assert out_file.read_bytes() == fake_png
+
+            # Verifica se mermaid.ink foi chamado com base64 urlsafe sem '/' e sem '='
+            assert len(requested_urls) == 2
+            mermaid_ink_url = requested_urls[1]
+            assert "mermaid.ink/img/" in mermaid_ink_url
+            encoded_part = mermaid_ink_url.split("mermaid.ink/img/")[-1]
+            assert "/" not in encoded_part
+            assert "+" not in encoded_part
+            assert not encoded_part.endswith("=")
+            assert "_" in encoded_part or "-" in encoded_part
+
+def test_render_mermaid_local_mmdc_failure_cleans_up_empty_file(tmp_path: Path):
+    out_file = tmp_path / "corrupt.png"
+
+    def fake_subprocess_failure(cmd, *args, **kwargs):
+        out_file.write_bytes(b"")
+        mock_proc = MagicMock()
+        mock_proc.returncode = 1
+        return mock_proc
+
+    with patch("shutil.which", return_value="C:\\Tools\\mmdc.cmd"):
+        with patch("subprocess.run", side_effect=fake_subprocess_failure):
+            result = render_mermaid_to_png("flowchart LR\n  A --> B", out_file, allow_web=False)
+            assert result is None
+            assert not out_file.exists()

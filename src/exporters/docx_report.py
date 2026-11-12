@@ -1,5 +1,6 @@
 import os
 import re
+import unicodedata
 from pathlib import Path
 from typing import List, Optional
 
@@ -181,7 +182,8 @@ def convert_markdown_to_docx(
                     try:
                         target_dir = Path(diagrams_dir) if diagrams_dir else Path(output_docx_path).resolve().parent.parent / "diagrams"
                         target_dir.mkdir(parents=True, exist_ok=True)
-                        safe_context = re.sub(r'[^a-zA-Z0-9_-]+', '_', current_context.lower()).strip('_')
+                        normalized = unicodedata.normalize("NFKD", current_context).encode("ASCII", "ignore").decode("utf-8")
+                        safe_context = re.sub(r'[^a-zA-Z0-9_-]+', '_', normalized.lower()).strip('_')
                         if not safe_context:
                             safe_context = "geral"
                         img_filename = f"diagrama_arquitetura_{safe_context}_{diagram_counter}.png"

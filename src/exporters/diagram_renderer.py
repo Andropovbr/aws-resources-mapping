@@ -53,8 +53,18 @@ def _render_via_local_mmdc(mermaid_code: str, output_path: Path) -> bool:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, check=False)
         if res.returncode == 0 and output_path.exists() and output_path.stat().st_size > 0:
             return True
+        elif output_path.exists():
+            try:
+                output_path.unlink()
+            except OSError:
+                pass
     except Exception as exc:
         print(f"[AVISO] Falha ao executar mmdc local: {exc}")
+        if output_path.exists():
+            try:
+                output_path.unlink()
+            except OSError:
+                pass
     finally:
         if os.path.exists(temp_mmd_path):
             try:
@@ -86,7 +96,7 @@ def _fetch_from_kroki(mermaid_code: str, timeout: int) -> Optional[bytes]:
 def _fetch_from_mermaid_ink(mermaid_code: str, timeout: int) -> Optional[bytes]:
     """Obtém imagem PNG/JPEG através da API Mermaid.ink."""
     try:
-        encoded = base64.b64encode(mermaid_code.encode("utf-8")).decode("ascii")
+        encoded = base64.urlsafe_b64encode(mermaid_code.encode("utf-8")).decode("ascii").rstrip("=")
         url = MERMAID_INK_URL_TEMPLATE.format(encoded=encoded)
         req = urllib.request.Request(
             url,

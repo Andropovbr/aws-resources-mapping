@@ -114,9 +114,24 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     topology_docx = str(docs_dir / f"relatorio_arquitetura_aplicacoes_{clean_account_name}.docx")
 
     print(f"[*] Exportando relatórios em formato Word (.docx) na pasta: {docs_dir}")
-    convert_markdown_to_docx(md_file, tech_docx)
-    convert_markdown_to_docx(finops_opp_md_path, finops_docx)
-    convert_markdown_to_docx(orphan_md_path, orphan_docx)
+    convert_markdown_to_docx(
+        md_file,
+        tech_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images
+    )
+    convert_markdown_to_docx(
+        finops_opp_md_path,
+        finops_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images
+    )
+    convert_markdown_to_docx(
+        orphan_md_path,
+        orphan_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images
+    )
     convert_markdown_to_docx(
         topology_md_path,
         topology_docx,

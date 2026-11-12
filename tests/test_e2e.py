@@ -203,7 +203,8 @@ def test_main_cli_with_catalog_flag(tmp_path: Path, monkeypatch):
         "--input-dir", str(tmp_path),
         "--output-dir", str(out_dir),
         "--account", "vdo-account",
-        "--catalog", str(catalog_file)
+        "--catalog", str(catalog_file),
+        "--no-diagram-images"
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     main()
