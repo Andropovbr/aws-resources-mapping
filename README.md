@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-87%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-101%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -124,6 +124,8 @@ flowchart TD
     O --> P
     T --> P
     P --> Q["output/docs/relatorio_*.docx"]
+    P -.-> U["Renderizador de Diagramas<br/>(src/exporters/diagram_renderer.py)"]
+    U -.-> V["output/diagrams/*.png"]
 ```
 
 ---
@@ -149,11 +151,12 @@ resources multicanais/
 │   │   ├── relatorio_oportunidades_finops_<conta>.md
 │   │   ├── relatorio_recursos_orfaos_<conta>.md
 │   │   └── relatorio_arquitetura_aplicacoes_<conta>.md
-│   └── docs/                      # Relatórios formatados para Word (.docx)
-│       ├── relatorio_<conta>.docx
-│       ├── relatorio_oportunidades_finops_<conta>.docx
-│       ├── relatorio_recursos_orfaos_<conta>.docx
-│       └── relatorio_arquitetura_aplicacoes_<conta>.docx
+│   ├── docs/                      # Relatórios formatados para Word (.docx)
+│   │   ├── relatorio_<conta>.docx
+│   │   ├── relatorio_oportunidades_finops_<conta>.docx
+│   │   ├── relatorio_recursos_orfaos_<conta>.docx
+│   │   └── relatorio_arquitetura_aplicacoes_<conta>.docx
+│   └── diagrams/                  # Diagramas de arquitetura renderizados em imagem (.png)
 ├── src/
 │   ├── __init__.py
 │   ├── main.py                    # Entrypoint CLI do pipeline
@@ -167,15 +170,17 @@ resources multicanais/
 │   ├── topology_analyzer.py       # Motor de classificação em camadas, resolução de ownership e grafo de conexões
 │   └── exporters/
 │       ├── __init__.py
+│       ├── diagram_renderer.py    # Compilação e renderização híbrida de diagramas Mermaid -> PNG (mmdc / Kroki / fallback)
 │       ├── excel.py               # Geração do workbook Excel estilizado (incluindo Topologia & Arquitetura)
 │       ├── markdown.py            # Geração do relatório técnico de inventário
 │       ├── finops_report.py       # Geração do relatório executivo de FinOps
 │       ├── orphan_report.py       # Geração do relatório de recursos órfãos
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
-│       └── docx_report.py         # Conversão e estilização executiva em Word (.docx)
-├── tests/                         # Suite de testes unitários e de integração (87 testes)
+│       └── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
+├── tests/                         # Suite de testes unitários e de integração (101 testes)
 │   ├── test_account_resolver.py
 │   ├── test_correlator.py
+│   ├── test_diagram_renderer.py
 │   ├── test_docx_exporter.py
 │   ├── test_e2e.py
 │   ├── test_excel_exporter.py
@@ -245,6 +250,7 @@ python -m src.main [opções]
 | `--output-dir` | String | `./output` | Diretório onde os relatórios e planilhas gerados serão gravados. |
 | `--account` | String | `""` | Identificador ou apelido da conta AWS. Se omitido, é detectado automaticamente a partir da coluna `Conta da AWS` dos CSVs. |
 | `--catalog` | String | `""` | Caminho para o catálogo declarativo de aplicações e governança (ex.: `catalog/applications.json`). Se omitido, o pipeline busca automaticamente por `catalog/applications.json` ou `applications.json`. |
+| `--no-diagram-images` | Flag | `False` | Desabilita a renderização de imagens para os diagramas de arquitetura, preservando a sintaxe textual Mermaid em modo estritamente offline. |
 
 ---
 
@@ -278,6 +284,13 @@ Permite especificar explicitamente um arquivo de catálogo de governança para e
 python -m src.main --input-dir "./contas/multicanais-dev" --catalog "./catalog/applications.json"
 ```
 
+#### Exemplo 5: Execução em Modo Estritamente Offline (Sem Renderização de Imagens)
+Para ambientes corporativos isolados sem conexão à internet ou para acelerar execuções locais sem geração de imagens gráficas:
+
+```bash
+python -m src.main --input-dir "./contas/multicanais-dev" --no-diagram-images
+```
+
 ---
 
 ### Formato dos Arquivos de Entrada
@@ -300,7 +313,7 @@ Colunas padrão reconhecidas automaticamente:
 
 ## Entregáveis Gerados
 
-Após a execução, o pipeline entrega cinco artefatos complementares no diretório de saída:
+Após a execução, o pipeline entrega seis artefatos complementares no diretório de saída:
 
 | Arquivo | Formato | Público-Alvo | Conteúdo Principal |
 | :--- | :--- | :--- | :--- |
@@ -309,7 +322,8 @@ Após a execução, o pipeline entrega cinco artefatos complementares no diretó
 | `markdowns/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
 | `markdowns/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
 | `markdowns/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | Arquitetura, Liderança Técnica & Squads | Relatório executivo e técnico de arquitetura com scorecard de cobertura de governança, matriz consolidada de squads/owners/criticidade, diagramas visuais Mermaid (`flowchart LR`) por aplicação e matriz de dependências upstream/downstream. |
-| `docs/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 4 relatórios executivos e técnicos salvos na subpasta `output/docs/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos e Topologia de Arquitetura), com tabelas estilizadas, títulos corporativos e diagramas prontos para anexar diretamente em tickets do Jira, ServiceNow ou comunicados por e-mail. |
+| `docs/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 4 relatórios executivos e técnicos salvos na subpasta `output/docs/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos e Topologia de Arquitetura), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
+| `diagrams/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | Arquitetura, Wikis & Diretoria | Imagens em PNG de alta resolução dos fluxos e topologias de arquitetura por aplicação, prontas para inclusão em apresentações executivas (PowerPoint), documentações corporativas (Confluence/Notion) ou anexos em chamados técnicos. |
 
 ---
 
@@ -575,7 +589,7 @@ O **Subsistema de Topologia Arquitetural e Governança** do pipeline (`src/topol
 1. **Classifica** os recursos em 5 camadas funcionais da arquitetura moderna.
 2. **Resolve** o time responsável (*squad*), tech lead (*owner*) e nível de criticidade via catálogo declarativo, tags do CSV ou inferência semântica.
 3. **Infere** o grafo direcionado de dependências e integrações (Load Balancer ➔ Target Group ➔ Computação ➔ Filas ➔ Bancos / Storage).
-4. **Gera** diagramas visuais nativos em Mermaid (`flowchart LR`), relatórios executivos em Markdown e Word (.docx), e a aba dedicada `"Topologia & Arquitetura"` no Excel.
+4. **Gera** diagramas visuais nativos em Mermaid (`flowchart LR`), imagens renderizadas em PNG de alta resolução (`output/diagrams/`), relatórios executivos em Markdown e Word (.docx) com diagramas gráficos embarcados e legendas, e a aba dedicada `"Topologia & Arquitetura"` no Excel.
 
 ---
 
@@ -702,14 +716,35 @@ flowchart LR
 
 ---
 
+### 4.1 Renderização Visual em Relatórios Word (.docx) e Imagens PNG
+
+O Microsoft Word não possui capacidade nativa de interpretar blocos de código textual Mermaid. Para entregar uma experiência executiva de alta fidelidade técnica, o pipeline conta com um **motor de renderização híbrido e resiliente** (`src/exporters/diagram_renderer.py` e `src/exporters/docx_report.py`):
+
+1. **Compilação e Incorporação Visual no Word:**
+   - Detecta automaticamente blocos ````mermaid` durante a conversão do relatório de topologia.
+   - Converte o diagrama para uma imagem PNG em alta resolução e a incorpora centralizada no documento Word (`largura: 6.0 polegadas`).
+   - Adiciona uma legenda corporativa padronizada e discreta logo abaixo da imagem (*"Figura: Diagrama de Topologia & Arquitetura — [Nome da Aplicação]"*).
+
+2. **Estratégia de Resolução Híbrida (3 Níveis de Resiliência):**
+   - **Camada 1 (Local - `mmdc`):** Se a ferramenta Mermaid CLI estiver instalada no sistema operacional (`mmdc`), compila o diagrama localmente com fundo transparente via subprocess (100% offline).
+   - **Camada 2 (Web API Nativa - Kroki & Mermaid.ink):** Se `mmdc` não for encontrado e o acesso web estiver habilitado, o pipeline consulta a API Kroki (`POST https://kroki.io/mermaid/png`) com fallback automático para o serviço Mermaid.ink (`GET https://mermaid.ink/img/<base64>`). Toda a comunicação utiliza exclusivamente a biblioteca padrão do Python (`urllib.request`), garantindo **zero novas dependências externas** no `pip`.
+   - **Camada 3 (Fallback Gracioso para Texto):** Caso a execução ocorra sem conexão e sem `mmdc` local (ou na presença da flag `--no-diagram-images`), o pipeline não interrompe o fluxo de trabalho: preserva elegantemente o código Mermaid formatado em bloco monoespaçado (fonte Consolas sobre fundo cinza) no documento Word.
+
+3. **Exportação de Imagens Autônomas (`output/diagrams/`):**
+   - Todos os diagramas compilados são persistidos em formato PNG no diretório `output/diagrams/` seguindo o padrão de nomenclatura `diagrama_arquitetura_<conta>_<nome_app>.png`.
+   - Permite o reúso imediato das ilustrações em apresentações corporativas no PowerPoint, documentações de engenharia no Confluence/Notion e anexos em chamados técnicos.
+
+---
+
 ### 5. Entregáveis de Topologia e Governança
 
-A execução do pipeline consolida a análise de arquitetura em 3 entregáveis dedicados:
+A execução do pipeline consolida a análise de arquitetura em 4 entregáveis dedicados:
 
 | Artefato Gerado | Formato | Finalidade e Conteúdo |
 | :--- | :--- | :--- |
 | `markdowns/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | **Relatório Completo de Topologia & Governança:**<br>• Scorecard executivo de aplicações, componentes e cobertura de squads.<br>• Matriz de Governança consolidada (Aplicação, Squad, Tech Lead, Criticidade, Qtd Componentes, Endpoints).<br>• Diagrama visual Mermaid (`flowchart LR`) por aplicação com nós sanitizados.<br>• Tabelas de componentes com mapeamento explícito de dependências Upstream e Downstream.<br>• Seção dedicada à infraestrutura compartilhada e componentes a classificar. |
-| `docs/relatorio_arquitetura_aplicacoes_<conta>.docx` | Documento Word | **Relatório Corporativo Formatado:**<br>• Versão `.docx` diagramada com cabeçalhos executivos, blocos de código com fundo cinza e tabelas com zebrado profissional, pronta para homologação com gerências e diretoria técnica. |
+| `docs/relatorio_arquitetura_aplicacoes_<conta>.docx` | Documento Word | **Relatório Corporativo Formatado:**<br>• Versão `.docx` diagramada com cabeçalhos executivos, tabelas zebradas profissionais e diagramas de arquitetura incorporados visualmente como imagens PNG de alta resolução centralizadas com legendas, utilizando o motor híbrido de resolução (local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). Pronta para homologação com gerências e diretoria técnica. |
+| `diagrams/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | **Imagens Gráficas de Topologia:**<br>• Arquivos PNG em alta resolução salvos no diretório `output/diagrams/` com a topologia visual de cada aplicação, prontos para inserção em apresentações executivas (PowerPoint), wikis corporativas (Confluence) ou alinhamentos de squads. |
 | `spreadsheets/inventario_<conta>.xlsx`<br>(Aba `"Topologia & Arquitetura"`) | Planilha Excel | **Matriz Operacional de Engenharia:**<br>• Aba contendo 11 colunas detalhadas: *Aplicação*, *Squad Responsável*, *Tech Lead/Owner*, *Criticidade*, *ID do Componente*, *Nome Amigável*, *Serviço AWS*, *Camada Funcional*, *Região*, *Origem (Upstream)*, *Destino (Downstream)* e *ARN*.<br>• Cabeçalho azul corporativo, linhas alternadas e auto-filtro ativado em todas as colunas. |
 
 ---
@@ -729,26 +764,27 @@ Exemplo de saída esperada:
 ============================= test session starts =============================
 platform win32 -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
 rootdir: C:\Users\andre.luiz\Documents\resources multicanais
-collected 87 items
+collected 101 items
 
-tests/test_account_resolver.py ......                                    [  6%]
-tests/test_correlator.py .......                                         [ 14%]
-tests/test_docx_exporter.py ...                                          [ 18%]
-tests/test_e2e.py .........                                              [ 28%]
-tests/test_excel_exporter.py ......                                      [ 35%]
-tests/test_finops.py .....                                               [ 41%]
-tests/test_finops_analyzer.py ...                                        [ 44%]
-tests/test_finops_report_exporter.py ....                                [ 49%]
-tests/test_ingestion.py ........                                         [ 58%]
-tests/test_markdown_exporter.py .....                                    [ 64%]
-tests/test_models.py .....                                               [ 70%]
+tests/test_account_resolver.py ......                                    [  5%]
+tests/test_correlator.py .......                                         [ 12%]
+tests/test_diagram_renderer.py ........                                  [ 20%]
+tests/test_docx_exporter.py .....                                        [ 25%]
+tests/test_e2e.py ...........                                            [ 35%]
+tests/test_excel_exporter.py ......                                      [ 41%]
+tests/test_finops.py .....                                               [ 46%]
+tests/test_finops_analyzer.py ...                                        [ 49%]
+tests/test_finops_report_exporter.py ....                                [ 53%]
+tests/test_ingestion.py ........                                         [ 61%]
+tests/test_markdown_exporter.py .....                                    [ 66%]
+tests/test_models.py .....                                               [ 71%]
 tests/test_orphan_analyzer.py ...........                                [ 82%]
-tests/test_orphan_report_exporter.py ......                              [ 89%]
-tests/test_topology_analyzer.py .....                                    [ 95%]
-tests/test_topology_models.py .                                          [ 96%]
-tests/test_topology_report_exporter.py ...                               [100%]
+tests/test_orphan_report_exporter.py ......                              [ 88%]
+tests/test_topology_analyzer.py .....                                    [ 93%]
+tests/test_topology_models.py .                                          [ 94%]
+tests/test_topology_report_exporter.py .....                             [100%]
 
-============================= 87 passed in 7.98s ==============================
+============================ 101 passed in 12.02s =============================
 ```
 
 Para rodar apenas um arquivo de teste específico:
