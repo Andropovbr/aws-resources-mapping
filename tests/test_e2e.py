@@ -49,6 +49,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     assert (docs_dir / "relatorio_oportunidades_finops_testaccount.docx").exists()
     assert (docs_dir / "relatorio_recursos_orfaos_testaccount.docx").exists()
     assert (docs_dir / "relatorio_arquitetura_aplicacoes_testaccount.docx").exists()
+    assert (out_dir / "diagrams").exists()
 
 def test_run_pipeline_empty_dir_raises_error(tmp_path: Path):
     out_dir = tmp_path / "output"
@@ -213,6 +214,26 @@ def test_main_cli_with_catalog_flag(tmp_path: Path, monkeypatch):
     assert "Squad Pagamentos Custom" in topo_text
     assert "lead@empresa.com" in topo_text
     assert (out_dir / "docs" / "relatorio_arquitetura_aplicacoes_vdo-account.docx").exists()
+
+def test_main_cli_no_diagram_images(tmp_path: Path, monkeypatch):
+    csv_file = tmp_path / "resources.csv"
+    header = "Identificador,ARN,Tipo de recurso,Região,Conta da AWS,Aplicação,CfnResourceType,LastReportedAt,Serviço,Tags\n"
+    row = "alb-test,arn:aws:elasticloadbalancing:ca-central-1:807445251352:loadbalancer/app/alb-test/1,elasticloadbalancing:loadbalancer,ca-central-1,807445251352,-,AWS::ElasticLoadBalancingV2::LoadBalancer,2026-10-10,elasticloadbalancing,0\n"
+    csv_file.write_text(header + row, encoding="utf-8")
+
+    out_dir = tmp_path / "output"
+    test_args = [
+        "src/main.py",
+        "--input-dir", str(tmp_path),
+        "--output-dir", str(out_dir),
+        "--account", "offline-account",
+        "--no-diagram-images"
+    ]
+    monkeypatch.setattr("sys.argv", test_args)
+    main()
+
+    assert (out_dir / "diagrams").exists()
+    assert (out_dir / "docs" / "relatorio_arquitetura_aplicacoes_offline-account.docx").exists()
 
 def test_main_cli_error_exit(tmp_path: Path, monkeypatch):
     empty_in = tmp_path / "empty_dir"

@@ -20,15 +20,17 @@ from src.exporters.docx_report import convert_markdown_to_docx
 from src.models import InventoryReportData
 from src.account_resolver import resolve_account_info
 
-def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: str = "") -> Tuple[str, str, str, str, str]:
+def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: str = "", no_diagram_images: bool = False) -> Tuple[str, str, str, str, str]:
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     spreadsheets_dir = out_path / "spreadsheets"
     markdowns_dir = out_path / "markdowns"
     docs_dir = out_path / "docs"
+    diagrams_dir = out_path / "diagrams"
     spreadsheets_dir.mkdir(parents=True, exist_ok=True)
     markdowns_dir.mkdir(parents=True, exist_ok=True)
     docs_dir.mkdir(parents=True, exist_ok=True)
+    diagrams_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"[*] Lendo e desduplicando CSVs em: {input_dir}")
     resources = load_and_deduplicate_csvs(input_dir)
@@ -115,7 +117,12 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     convert_markdown_to_docx(md_file, tech_docx)
     convert_markdown_to_docx(finops_opp_md_path, finops_docx)
     convert_markdown_to_docx(orphan_md_path, orphan_docx)
-    convert_markdown_to_docx(topology_md_path, topology_docx)
+    convert_markdown_to_docx(
+        topology_md_path,
+        topology_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images
+    )
     print(f"[OK] Documentos Word (.docx) gerados com sucesso na pasta: {docs_dir}")
 
     print("[✓] Processamento concluído com sucesso!")
@@ -127,10 +134,22 @@ def main():
     parser.add_argument("--output-dir", default="./output", help="Diretório de saída para os relatórios gerados")
     parser.add_argument("--account", default="", help="Nome ou ID da conta AWS para titulação (se omitido, autodetecta da coluna 'Conta da AWS')")
     parser.add_argument("--catalog", default="", help="Caminho para arquivo de catálogo de aplicações (applications.json)")
+    parser.add_argument(
+        "--no-diagram-images",
+        action="store_true",
+        default=False,
+        help="Desabilita renderização de imagens para diagramas de arquitetura (mantém código Mermaid em texto)"
+    )
     args = parser.parse_args()
 
     try:
-        run_pipeline(args.input_dir, args.output_dir, args.account, args.catalog)
+        run_pipeline(
+            args.input_dir,
+            args.output_dir,
+            args.account,
+            args.catalog,
+            no_diagram_images=args.no_diagram_images
+        )
     except Exception as e:
         print(f"[!] Erro durante execução do pipeline: {e}", file=sys.stderr)
         sys.exit(1)
