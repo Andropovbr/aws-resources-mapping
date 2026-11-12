@@ -1,5 +1,6 @@
 import pytest
 from pathlib import Path
+from unittest.mock import patch
 import openpyxl
 from src.models import (
     InventoryReportData,
@@ -384,6 +385,16 @@ def test_generate_excel_without_topology_tab(tmp_path: Path):
     generate_excel_workbook(report_data, out_file_none, topology_analysis=None)
     wb_none = openpyxl.load_workbook(out_file_none)
     assert "Topologia & Arquitetura" not in wb_none.sheetnames
+
+
+def test_excel_workbook_permission_error_message(tmp_path: Path):
+    report_data = create_sample_report_data()
+    out_file = str(tmp_path / "inventario_locked.xlsx")
+
+    with patch("openpyxl.Workbook.save", side_effect=PermissionError(13, "Permission denied")):
+        with pytest.raises(PermissionError, match="porque a planilha já está aberta no Microsoft Excel"):
+            generate_excel_workbook(report_data, out_file)
+
 
 
 

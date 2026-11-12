@@ -217,4 +217,9 @@ def generate_excel_workbook(
 
     out_path = Path(output_file)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(output_file)
+    try:
+        wb.save(output_file)
+    except PermissionError:
+        raise PermissionError(
+            f"Não foi possível salvar '{output_file}' porque a planilha já está aberta no Microsoft Excel ou em outro programa. Feche o arquivo e tente novamente."
+        ) from None

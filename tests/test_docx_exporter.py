@@ -155,3 +155,13 @@ def test_convert_markdown_to_docx_with_mermaid_fallback_to_text(tmp_path: Path):
         texts = [p.text for p in doc.paragraphs]
         assert any("flowchart LR" in t for t in texts)
 
+
+def test_convert_markdown_to_docx_permission_error_message(tmp_path: Path):
+    md_file = tmp_path / "test.md"
+    md_file.write_text("# Test\n", encoding="utf-8")
+    docx_file = tmp_path / "test.docx"
+
+    with patch("docx.document.Document.save", side_effect=PermissionError(13, "Permission denied")):
+        with pytest.raises(PermissionError, match="porque o arquivo já está aberto no Microsoft Word"):
+            convert_markdown_to_docx(str(md_file), str(docx_file))
+

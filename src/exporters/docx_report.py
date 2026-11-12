@@ -149,9 +149,17 @@ def convert_markdown_to_docx(
         section.left_margin = Inches(1)
         section.right_margin = Inches(1)
 
+    def _safe_save_doc(path: str) -> str:
+        try:
+            doc.save(path)
+            return path
+        except PermissionError:
+            raise PermissionError(
+                f"Não foi possível salvar '{path}' porque o arquivo já está aberto no Microsoft Word ou em outro programa. Feche o arquivo e tente novamente."
+            ) from None
+
     if not os.path.exists(markdown_path):
-        doc.save(output_docx_path)
-        return output_docx_path
+        return _safe_save_doc(output_docx_path)
 
     with open(markdown_path, 'r', encoding='utf-8') as f:
         lines = f.readlines()
@@ -340,5 +348,4 @@ def convert_markdown_to_docx(
     flush_table()
     flush_code_block()
 
-    doc.save(output_docx_path)
-    return output_docx_path
+    return _safe_save_doc(output_docx_path)

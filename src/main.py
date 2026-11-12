@@ -165,6 +165,9 @@ def main():
             args.catalog,
             no_diagram_images=args.no_diagram_images
         )
+    except PermissionError as pe:
+        print(f"\n[!] Erro de Permissão: {pe}\n", file=sys.stderr)
+        sys.exit(1)
     except Exception as e:
         print(f"[!] Erro durante execução do pipeline: {e}", file=sys.stderr)
         sys.exit(1)
