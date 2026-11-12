@@ -496,32 +496,40 @@ Cada item do plano de ação recebe uma diretriz técnica objetiva e padronizada
 | **`Liberar Elastic IP Ocioso`** | Endereços IPv4 públicos alocados sem vínculo a instâncias ativas. | Elastic IPs com `NetworkInterfaceId` nulo. | Eliminação imediata da tarifa de US$ 0,005/h da AWS. |
 | **`Investigar Ociosidade` / `Investigar Ociosidade Regional`** | Recursos isolados ou alocados fora das regiões primárias do projeto. | Recursos residuais criados pontualmente em regiões secundárias. | Higienização de resíduos e centralização da governança regional. |
 
-### 4. Governança da Squad e Colunas Editáveis
+### 4. Estrutura das 16 Colunas e Governança da Squad
 
-Para garantir que a planilha sirva como ferramenta viva de gestão e homologação de mudanças, tanto a planilha dedicada quanto a aba integrada contam com uma seção de governança operacional destacada em **cabeçalho âmbar (`#FFF2CC`)** com 4 colunas editáveis:
+A planilha unifica visão técnica, financeira e operacional organizada rigorosamente em **16 colunas**, distribuídas entre dados automáticos do pipeline e governança humana:
 
-```text
-┌───────────────────────────────────────┬────────────────────────────────────────────────────────┐
-│     COLUNAS TÉCNICAS E FINANCEIRAS    │            COLUNAS DE GOVERNANÇA DA SQUAD              │
-│       (Preenchidas pelo Pipeline)     │             (Editáveis para Gestão de Mudança)         │
-├───────────────────────────────────────┼───────────────────┬──────────────┬────────────┬────────┤
-│ ID │ Nome │ Serviço │ USD/mês │ Ação  │  Decisão do Time  │ Responsável  │   Status   │ Obs.   │
-└───────────────────────────────────────┴───────────────────┴──────────────┴────────────┴────────┘
-```
+| # | Coluna | Grupo | Origem / Finalidade |
+| :-: | :--- | :--- | :--- |
+| 1 | **Identificador do Recurso** | Técnico | ID ou ARN canônico do recurso AWS |
+| 2 | **Nome do Recurso (Tag Name)** | Técnico | Nome amigável extraído de tags ou heurística |
+| 3 | **Serviço AWS** | Técnico | Serviço de origem (EC2, EBS, RDS, S3, etc.) |
+| 4 | **Região** | Técnico | Região AWS (ex.: `sa-east-1`, `us-east-1`, `ca-central-1`) |
+| 5 | **Aplicação / Squad** | Técnico | Cluster ou aplicação identificada na topologia |
+| 6 | **Categoria da Oportunidade** | Técnico | Domínio do achado (*Recurso Órfão / Desperdício* ou *Oportunidade FinOps*) |
+| 7 | **Ação Recomendada** | Técnico | Diretriz técnica prescritiva padronizada (*Excluir*, *Redimensionar*, etc.) |
+| 8 | **Complexidade / Prioridade** | Técnico | Grau de esforço / ROI (*Quick Win (Baixo Esforço)*, *Médio*, *Estratégico*) |
+| 9 | **Economia Estimada (USD/mês)** | Financeiro | Economia individual calculada ou rateada mensalmente (`$#,##0.00`) |
+| 10 | **Economia Estimada (USD/ano)** | Financeiro | Projeção anualizada individual (`USD/mês × 12`) |
+| 11 | **Justificativa / Racional Técnico** | Técnico | Contexto do achado, estado do recurso e métricas |
+| 12 | **Comando CLI / Playbook Sugerido** | Técnico | Comando pronto customizado com ID e região para o terminal |
+| 13 | **Decisão do Time** | Governança | *Editável:* (*Manter*, *Excluir*, *Redimensionar*, *Modernizar*, *Em Análise*) |
+| 14 | **Responsável Técnico / Squad** | Governança | *Editável:* Engenheiro ou squad dona encarregada da execução |
+| 15 | **Status da Ação** | Governança | *Editável:* (*Não Iniciado*, *Em Andamento*, *Concluído*, *Impedido*) |
+| 16 | **Observações & Justificativas** | Governança | *Editável:* Justificativa técnica, ticket (Jira/ServiceNow) ou janela |
 
-1. **`Decisão do Time`**: Registro formal da deliberação da squad proprietária (opções recomendadas: *Manter*, *Excluir*, *Redimensionar*, *Modernizar*, *Em Análise*).
-2. **`Responsável Técnico / Squad`**: Engenheiro ou squad dona da aplicação encarregada de executar o playbook ou validar a telemetria.
-3. **`Status da Ação`**: Estado do ciclo de vida da iniciativa de FinOps (*Não Iniciado*, *Em Andamento*, *Concluído*, *Impedido*).
-4. **`Observações & Justificativas`**: Registro de contexto técnico, número de ticket de homologação (ex.: Jira, ServiceNow), justificativa de negócio para exceções ou agendamento de janela de manutenção.
+> As colunas técnicas (1 a 12) utilizam cabeçalho azul escuro (`#1B365D`), enquanto as 4 colunas de governança operacional (13 a 16) utilizam cabeçalho azul ardósia / steel blue (`#2C5E8A`) com preenchimento editável para a squad.
 
 ### 5. KPIs Executivos e Ergonomia da Planilha
 
 As planilhas foram desenhadas seguindo as melhores práticas visuais e ergonômicas de engenharia:
-- **Cards de Métricas no Topo (Linhas 3 a 5):** Cartões executivos com fonte destacada e bordas duplas exibindo o consolidado da conta:
-  - **Total de Recursos com Ação:** Quantidade de ativos com potencial de intervenção.
-  - **Economia Mensal Total (USD/mês):** Soma monetária de retorno potencial recorrente.
-  - **Economia Anual Total (USD/ano):** Projeção anualizada de impacto financeiro.
-  - **Quick Wins Identificados:** Quantidade de iniciativas de baixo esforço e retorno imediato.
+- **5 Cards de Métricas no Topo (Linhas 2 a 5):** Cartões executivos com fonte destacada e bordas exibindo o consolidado da conta:
+  - **Total Recursos Elegíveis:** Quantidade de oportunidades e recursos órfãos mapeados.
+  - **Economia Mensal Estimada (USD/mês):** Potencial de redução monetária recorrente.
+  - **Economia Anual Estimada (USD/ano):** Projeção de redução em 12 meses.
+  - **Total Quick Wins:** Quantidade de iniciativas de baixo esforço e retorno imediato.
+  - **Itens para Exclusão:** Volume de recursos candidatos a descarte direto (órfãos).
 - **Painéis Congelados (`Freeze Panes`):** Congelamento a partir da linha 8 para que os cabeçalhos das colunas e os cards de KPI permaneçam visíveis durante a rolagem de centenas de linhas de recursos.
 - **Comandos Prontos do AWS CLI:** A coluna *Comando CLI / Playbook Sugerido* já traz o comando do AWS CLI customizado com o ID real do recurso e a região geográfica para execução imediata no terminal.
 
