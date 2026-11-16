@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-112%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-130%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -29,6 +29,7 @@ A ferramenta opera em modelo **offline-first**, processando exportações CSV ge
 - [Playbooks Práticos de Investigação FinOps](#playbooks-práticos-de-investigação-finops)
 - [Identificação de Recursos Órfãos e Playbooks de Limpeza](#identificação-de-recursos-órfãos-e-playbooks-de-limpeza)
 - [Topologia de Arquitetura de Aplicações e Governança (Ownership)](#topologia-de-arquitetura-de-aplicações-e-governança-ownership)
+- [Auditoria e Correlação de Vulnerabilidades (PLA)](#auditoria-e-correlação-de-vulnerabilidades-pla)
 - [Execução de Testes Automatizados](#execução-de-testes-automatizados)
 - [Licença e Governança](#licença-e-governança)
 
@@ -92,6 +93,13 @@ Apresenta metodologia clara de status:
 
 Cada categoria conta com **Playbooks de Higienização Executáveis (Playbooks 1 a 9)** com passos de validação (`Passo 1: Validação e Inspeção`), recomendações de segurança/backup (*guardrails*) e comandos de descarte seguro (`Passo 2: Remoção Segura`).
 
+### 7. Auditoria e Correlação de Vulnerabilidades (PLA)
+- Ingestão automatizada da planilha corporativa de Gestão de Vulnerabilidades (PLA) com validação das 52 colunas oficiais.
+- Segregação estrita por conta AWS via normalização de IDs de 12 dígitos e resolução de aliases através do `accounts.json`, prevenindo vazamento de dados entre contas.
+- Algoritmo de matching em cascata em 3 etapas (`asset_id` ➔ `arn_suffix` ➔ `name_or_hostname` ➔ `unmatched`) para correlação precisa com o inventário AWS.
+- Cruzamento automático com a análise de recursos órfãos, sinalizando com alta prioridade ativos vulneráveis que são simultaneamente candidatos a descarte (remediação imediata por eliminação).
+- Geração da pasta de trabalho analítica `output/spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx` composta por 3 abas executivas e operacionais (`Dashboard Executivo`, `Correlação Inventário AWS`, `Vulnerabilidades Detalhadas`).
+
 ---
 
 ## Arquitetura e Fluxo do Pipeline
@@ -109,6 +117,10 @@ flowchart TD
     E --> M["Detecção de Recursos Órfãos<br/>(src/orphan_analyzer.py)"]
     E --> R["Topologia de Aplicações & Ownership<br/>(src/topology_analyzer.py)"]
     
+    PLA["Relatório PLA (*.xlsx)"] --> VULN["Correlação de Vulnerabilidades<br/>(src/vulnerability_analyzer.py)"]
+    E & M --> VULN
+    VULN --> VX["Planilha de Vulnerabilidades (.xlsx)<br/>(src/exporters/vulnerability_excel.py)"]
+
     H & M & E --> AP["Compilador Plano de Ação FinOps<br/>(src/finops_action_plan.py)"]
     AP --> F
     AP --> F2["Planilha Plano de Ação FinOps (.xlsx)<br/>(src/exporters/excel.py)"]
@@ -118,20 +130,21 @@ flowchart TD
     R --> S["Relatório de Arquitetura de Aplicações (.md)<br/>(src/exporters/topology_report.py)"]
     R -.-> F
 
-    F --> J["output/spreadsheets/inventario_<conta>.xlsx"]
-    F2 --> J2["output/spreadsheets/plano_acao_finops_<conta>.xlsx"]
-    G --> K["output/markdowns/relatorio_<conta>.md"]
-    I --> L["output/markdowns/relatorio_oportunidades_finops_<conta>.md"]
-    N --> O["output/markdowns/relatorio_recursos_orfaos_<conta>.md"]
-    S --> T["output/markdowns/relatorio_arquitetura_aplicacoes_<conta>.md"]
+    F --> J["output/spreadsheets/<conta>/inventario_<conta>.xlsx"]
+    F2 --> J2["output/spreadsheets/<conta>/plano_acao_finops_<conta>.xlsx"]
+    VX --> J3["output/spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx"]
+    G --> K["output/markdowns/<conta>/relatorio_<conta>.md"]
+    I --> L["output/markdowns/<conta>/relatorio_oportunidades_finops_<conta>.md"]
+    N --> O["output/markdowns/<conta>/relatorio_recursos_orfaos_<conta>.md"]
+    S --> T["output/markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md"]
 
     K --> P["Conversor Word (.docx)<br/>(src/exporters/docx_report.py)"]
     L --> P
     O --> P
     T --> P
-    P --> Q["output/docs/relatorio_*.docx"]
+    P --> Q["output/docs/<conta>/relatorio_*.docx"]
     P -.-> U["Renderizador de Diagramas<br/>(src/exporters/diagram_renderer.py)"]
-    U -.-> V["output/diagrams/*.png"]
+    U -.-> V["output/diagrams/<conta>/*.png"]
 ```
 
 ---
@@ -149,21 +162,23 @@ resources multicanais/
 │   └── superpowers/
 │       ├── plans/                 # Planos de implementação detalhados
 │       └── specs/                 # Especificações técnicas e funcionais
-├── output/                        # Artefatos gerados pelo pipeline
-│   ├── spreadsheets/              # Planilhas Excel geradas (.xlsx)
+├── output/                        # Artefatos gerados pelo pipeline (organizados por tipo e conta)
+│   ├── spreadsheets/<conta>/      # Planilhas Excel geradas (.xlsx)
 │   │   ├── inventario_<conta>.xlsx
-│   │   └── plano_acao_finops_<conta>.xlsx  # Planilha dedicada de Plano de Ação FinOps & Descarte
-│   ├── markdowns/                 # Relatórios executivos e técnicos em Markdown (.md)
+│   │   ├── plano_acao_finops_<conta>.xlsx  # Planilha dedicada de Plano de Ação FinOps & Descarte
+│   │   └── relatorio_vulnerabilidades_<conta>.xlsx # Auditoria e correlação de vulnerabilidades PLA (3 abas)
+│   ├── markdowns/<conta>/         # Relatórios executivos e técnicos em Markdown (.md)
 │   │   ├── relatorio_<conta>.md
 │   │   ├── relatorio_oportunidades_finops_<conta>.md
 │   │   ├── relatorio_recursos_orfaos_<conta>.md
 │   │   └── relatorio_arquitetura_aplicacoes_<conta>.md
-│   ├── docs/                      # Relatórios formatados para Word (.docx)
+│   ├── docs/<conta>/              # Relatórios formatados para Word (.docx)
 │   │   ├── relatorio_<conta>.docx
 │   │   ├── relatorio_oportunidades_finops_<conta>.docx
 │   │   ├── relatorio_recursos_orfaos_<conta>.docx
 │   │   └── relatorio_arquitetura_aplicacoes_<conta>.docx
-│   └── diagrams/                  # Diagramas de arquitetura renderizados em imagem (.png)
+│   └── diagrams/<conta>/          # Diagramas de arquitetura renderizados em imagem (.png)
+│       └── diagrama_arquitetura_<conta>_<app>.png
 ├── src/
 │   ├── __init__.py
 │   ├── main.py                    # Entrypoint CLI do pipeline
@@ -176,16 +191,19 @@ resources multicanais/
 │   ├── finops_analyzer.py         # Análise de oportunidades, estimativas e playbooks
 │   ├── orphan_analyzer.py         # Auditoria de recursos órfãos nos 5 domínios e playbooks
 │   ├── topology_analyzer.py       # Motor de classificação em camadas, resolução de ownership e grafo de conexões
+│   ├── vulnerability_models.py    # Modelos de dados, enums e fixtures sintéticas para PLA
+│   ├── vulnerability_analyzer.py  # Ingestão do PLA, filtro por conta e correlação em cascata
 │   └── exporters/
 │       ├── __init__.py
 │       ├── diagram_renderer.py    # Compilação e renderização híbrida de diagramas Mermaid -> PNG (mmdc / Kroki / fallback)
 │       ├── excel.py               # Geração de workbooks Excel estilizados (Inventário completo e Plano de Ação autônomo)
-│       ├── markdown.py            # Geração do relatório técnico de inventário
 │       ├── finops_report.py       # Geração do relatório executivo de FinOps
+│       ├── markdown.py            # Geração do relatório técnico de inventário
 │       ├── orphan_report.py       # Geração do relatório de recursos órfãos
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
-│       └── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
-├── tests/                         # Suite de testes unitários e de integração (112 testes)
+│       ├── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
+│       └── vulnerability_excel.py # Geração do workbook de correlação de vulnerabilidades PLA (3 abas)
+├── tests/                         # Suite de testes unitários e de integração (130 testes)
 │   ├── test_account_resolver.py
 │   ├── test_correlator.py
 │   ├── test_diagram_renderer.py
@@ -203,7 +221,10 @@ resources multicanais/
 │   ├── test_orphan_report_exporter.py
 │   ├── test_topology_analyzer.py
 │   ├── test_topology_models.py
-│   └── test_topology_report_exporter.py
+│   ├── test_topology_report_exporter.py
+│   ├── test_vulnerability_analyzer.py
+│   ├── test_vulnerability_excel.py
+│   └── test_vulnerability_models.py
 └── README.md
 ```
 
@@ -255,10 +276,12 @@ python -m src.main [opções]
 
 | Parâmetro | Tipo | Padrão | Descrição |
 | :--- | :--- | :--- | :--- |
-| `--input-dir` | String | `./` | Caminho do diretório contendo os arquivos CSV exportados da AWS. |
-| `--output-dir` | String | `./output` | Diretório onde os relatórios e planilhas gerados serão gravados. |
+| `--input-dir` | String | `./` | Caminho do diretório contendo os arquivos CSV exportados da AWS (para execução em conta única). |
+| `--accounts-dir` | String | `""` | Diretório raiz contendo subpastas de contas AWS (cada uma com seus CSVs) para processamento em lote de múltiplas contas. |
+| `--output-dir` | String | `./output` | Diretório raiz onde os relatórios e planilhas gerados serão gravados, organizados em subpastas por tipo e conta (`output/<tipo>/<conta>/`). |
 | `--account` | String | `""` | Identificador ou apelido da conta AWS. Se omitido, é detectado automaticamente a partir da coluna `Conta da AWS` dos CSVs. |
 | `--catalog` | String | `""` | Caminho para o catálogo declarativo de aplicações e governança (ex.: `catalog/applications.json`). Se omitido, o pipeline busca automaticamente por `catalog/applications.json` ou `applications.json`. |
+| `--vulnerabilities-file` | String | `""` | Caminho para o arquivo XLSX de vulnerabilidades da PLA (Planilha de Levantamento de Vulnerabilidades) para correlação cruzada com o inventário AWS. |
 | `--no-diagram-images` | Flag | `False` | Desabilita a renderização de imagens para os diagramas de arquitetura, preservando a sintaxe textual Mermaid em modo estritamente offline. |
 
 ---
@@ -300,6 +323,20 @@ Para ambientes corporativos isolados sem conexão à internet ou para acelerar e
 python -m src.main --input-dir "./contas/multicanais-dev" --no-diagram-images
 ```
 
+#### Exemplo 6: Auditoria e Correlação de Vulnerabilidades PLA (Conta Única)
+Correlaciona as vulnerabilidades da planilha corporativa PLA com o inventário da conta selecionada:
+
+```bash
+python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx"
+```
+
+#### Exemplo 7: Processamento em Lote para Todas as Contas com Vulnerabilidades PLA
+Processa sequencialmente todas as contas presentes no diretório raiz de contas (`contas/`), filtrando as vulnerabilidades de cada conta com isolamento estrito:
+
+```bash
+python -m src.main --accounts-dir "./contas" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx" --no-diagram-images
+```
+
 ---
 
 ### Formato dos Arquivos de Entrada
@@ -322,18 +359,19 @@ Colunas padrão reconhecidas automaticamente:
 
 ## Entregáveis Gerados
 
-Após a execução, o pipeline entrega os seguintes artefatos complementares no diretório de saída:
+Após a execução, o pipeline entrega os seguintes artefatos estruturados na hierarquia `output/<tipo>/<conta>/`:
 
 | Arquivo | Formato | Público-Alvo | Conteúdo Principal |
 | :--- | :--- | :--- | :--- |
-| `spreadsheets/inventario_<conta>.xlsx` | Planilha Excel | Engenharia & Operações | Pasta de trabalho interativa com formatação visual, filtros automáticos e abas estruturadas:<br>• **Resumo Executivo** (Métricas consolidadas de inventário e governança)<br>• **Plano de Ação FinOps** (Aba prioritária inserida como aba 2 logo após o Resumo Executivo com a lista compilada de recursos para otimização e descarte, ordenada por economia mensal USD/mês, cards de KPI no topo e colunas editáveis para governança de squad)<br>• **Topologia & Arquitetura** (Mapeamento de componentes por camada funcional, squads, owners, criticidade e relações upstream/downstream)<br>• **Aplicações Mapeadas** (Agrupamento por aplicação)<br>• **Inventário Completo** (Todos os recursos com colunas editáveis: *Decisão do Time*, *Responsável*, *Observações*)<br>• **Governança e Segurança** (Isolamento de Control Tower, Prisma, etc.)<br>• **Oportunidades FinOps** (Itens sinalizados para auditoria) |
-| `spreadsheets/plano_acao_finops_<conta>.xlsx` | Planilha Excel | FinOps, Gestão & Squads | Planilha Executiva e Operacional de Plano de Ação FinOps com lista compilada de recursos (órfãos + oportunidades), ordenados por maior economia mensal (USD/mês), KPIs executivos no cabeçalho e colunas editáveis para governança da squad (*Decisão do Time*, *Responsável Técnico / Squad*, *Status da Ação*, *Observações & Justificativas*). |
-| `markdowns/relatorio_<conta>.md` | Markdown | Liderança Técnica & Arquitetura | Relatório técnico com sumário executivo, tabela de topologia por aplicação, distribuição geográfica de recursos e catálogo de cargas de computação. |
-| `markdowns/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
-| `markdowns/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
-| `markdowns/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | Arquitetura, Liderança Técnica & Squads | Relatório executivo e técnico de arquitetura com scorecard de cobertura de governança, matriz consolidada de squads/owners/criticidade, diagramas visuais Mermaid (`flowchart LR`) por aplicação e matriz de dependências upstream/downstream. |
-| `docs/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 4 relatórios executivos e técnicos salvos na subpasta `output/docs/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos e Topologia de Arquitetura), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
-| `diagrams/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | Arquitetura, Wikis & Diretoria | Imagens em PNG de alta resolução dos fluxos e topologias de arquitetura por aplicação, prontas para inclusão em apresentações executivas (PowerPoint), documentações corporativas (Confluence/Notion) ou anexos em chamados técnicos. |
+| `spreadsheets/<conta>/inventario_<conta>.xlsx` | Planilha Excel | Engenharia & Operações | Pasta de trabalho interativa com formatação visual, filtros automáticos e abas estruturadas:<br>• **Resumo Executivo** (Métricas consolidadas de inventário e governança)<br>• **Plano de Ação FinOps** (Aba prioritária inserida como aba 2 logo após o Resumo Executivo com a lista compilada de recursos para otimização e descarte, ordenada por economia mensal USD/mês, cards de KPI no topo e colunas editáveis para governança de squad)<br>• **Topologia & Arquitetura** (Mapeamento de componentes por camada funcional, squads, owners, criticidade e relações upstream/downstream)<br>• **Aplicações Mapeadas** (Agrupamento por aplicação)<br>• **Inventário Completo** (Todos os recursos com colunas editáveis: *Decisão do Time*, *Responsável*, *Observações*)<br>• **Governança e Segurança** (Isolamento de Control Tower, Prisma, etc.)<br>• **Oportunidades FinOps** (Itens sinalizados para auditoria) |
+| `spreadsheets/<conta>/plano_acao_finops_<conta>.xlsx` | Planilha Excel | FinOps, Gestão & Squads | Planilha Executiva e Operacional de Plano de Ação FinOps com lista compilada de recursos (órfãos + oportunidades), ordenados por maior economia mensal (USD/mês), KPIs executivos no cabeçalho e colunas editáveis para governança da squad (*Decisão do Time*, *Responsável Técnico / Squad*, *Status da Ação*, *Observações & Justificativas*). |
+| `spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx` | Planilha Excel | Segurança da Informação, SecOps & Liderança Técnica | Planilha dedicada de Auditoria de Vulnerabilidades PLA composta por 3 abas:<br>• **Dashboard Executivo** (Cards de KPIs, distribuição percentual por Severidade GV, status de correlação no inventário, Top 10 vulnerabilidades e Top serviços AWS)<br>• **Correlação Inventário AWS** (Visão consolidada por ativo único com 18 colunas, severidade máxima, ativos expostos e responsáveis técnicos)<br>• **Vulnerabilidades Detalhadas** (Todas as ocorrências individuais da conta preservando as 52 colunas oficiais do PLA enriquecidas com 5 colunas analíticas no início da tabela). |
+| `markdowns/<conta>/relatorio_<conta>.md` | Markdown | Liderança Técnica & Arquitetura | Relatório técnico com sumário executivo, tabela de topologia por aplicação, distribuição geográfica de recursos e catálogo de cargas de computação. |
+| `markdowns/<conta>/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
+| `markdowns/<conta>/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
+| `markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | Arquitetura, Liderança Técnica & Squads | Relatório executivo e técnico de arquitetura com scorecard de cobertura de governança, matriz consolidada de squads/owners/criticidade, diagramas visuais Mermaid (`flowchart LR`) por aplicação e matriz de dependências upstream/downstream. |
+| `docs/<conta>/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 4 relatórios executivos e técnicos salvos na subpasta `output/docs/<conta>/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos e Topologia de Arquitetura), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
+| `diagrams/<conta>/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | Arquitetura, Wikis & Diretoria | Imagens em PNG de alta resolução dos fluxos e topologias de arquitetura por aplicação, prontas para inclusão em apresentações executivas (PowerPoint), documentações corporativas (Confluence/Notion) ou anexos em chamados técnicos. |
 
 ---
 
@@ -836,10 +874,130 @@ A execução do pipeline consolida a análise de arquitetura em 4 entregáveis d
 
 | Artefato Gerado | Formato | Finalidade e Conteúdo |
 | :--- | :--- | :--- |
-| `markdowns/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | **Relatório Completo de Topologia & Governança:**<br>• Scorecard executivo de aplicações, componentes e cobertura de squads.<br>• Matriz de Governança consolidada (Aplicação, Squad, Tech Lead, Criticidade, Qtd Componentes, Endpoints).<br>• Diagrama visual Mermaid (`flowchart LR`) por aplicação com nós sanitizados.<br>• Tabelas de componentes com mapeamento explícito de dependências Upstream e Downstream.<br>• Seção dedicada à infraestrutura compartilhada e componentes a classificar. |
-| `docs/relatorio_arquitetura_aplicacoes_<conta>.docx` | Documento Word | **Relatório Corporativo Formatado:**<br>• Versão `.docx` diagramada com cabeçalhos executivos, tabelas zebradas profissionais e diagramas de arquitetura incorporados visualmente como imagens PNG de alta resolução centralizadas com legendas, utilizando o motor híbrido de resolução (local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). Pronta para homologação com gerências e diretoria técnica. |
-| `diagrams/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | **Imagens Gráficas de Topologia:**<br>• Arquivos PNG em alta resolução salvos no diretório `output/diagrams/` com a topologia visual de cada aplicação, prontos para inserção em apresentações executivas (PowerPoint), wikis corporativas (Confluence) ou alinhamentos de squads. |
-| `spreadsheets/inventario_<conta>.xlsx`<br>(Aba `"Topologia & Arquitetura"`) | Planilha Excel | **Matriz Operacional de Engenharia:**<br>• Aba contendo 11 colunas detalhadas: *Aplicação*, *Squad Responsável*, *Tech Lead/Owner*, *Criticidade*, *ID do Componente*, *Nome Amigável*, *Serviço AWS*, *Camada Funcional*, *Região*, *Origem (Upstream)*, *Destino (Downstream)* e *ARN*.<br>• Cabeçalho azul corporativo, linhas alternadas e auto-filtro ativado em todas as colunas. |
+| `markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | **Relatório Completo de Topologia & Governança:**<br>• Scorecard executivo de aplicações, componentes e cobertura de squads.<br>• Matriz de Governança consolidada (Aplicação, Squad, Tech Lead, Criticidade, Qtd Componentes, Endpoints).<br>• Diagrama visual Mermaid (`flowchart LR`) por aplicação com nós sanitizados.<br>• Tabelas de componentes com mapeamento explícito de dependências Upstream e Downstream.<br>• Seção dedicada à infraestrutura compartilhada e componentes a classificar. |
+| `docs/<conta>/relatorio_arquitetura_aplicacoes_<conta>.docx` | Documento Word | **Relatório Corporativo Formatado:**<br>• Versão `.docx` diagramada com cabeçalhos executivos, tabelas zebradas profissionais e diagramas de arquitetura incorporados visualmente como imagens PNG de alta resolução centralizadas com legendas, utilizando o motor híbrido de resolução (local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). Pronta para homologação com gerências e diretoria técnica. |
+| `diagrams/<conta>/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | **Imagens Gráficas de Topologia:**<br>• Arquivos PNG em alta resolução salvos no diretório `output/diagrams/<conta>/` com a topologia visual de cada aplicação, prontos para inserção em apresentações executivas (PowerPoint), wikis corporativas (Confluence) ou alinhamentos de squads. |
+| `spreadsheets/<conta>/inventario_<conta>.xlsx`<br>(Aba `"Topologia & Arquitetura"`) | Planilha Excel | **Matriz Operacional de Engenharia:**<br>• Aba contendo 11 colunas detalhadas: *Aplicação*, *Squad Responsável*, *Tech Lead/Owner*, *Criticidade*, *ID do Componente*, *Nome Amigável*, *Serviço AWS*, *Camada Funcional*, *Região*, *Origem (Upstream)*, *Destino (Downstream)* e *ARN*.<br>• Cabeçalho azul corporativo, linhas alternadas e auto-filtro ativado em todas as colunas. |
+
+---
+
+## Auditoria e Correlação de Vulnerabilidades (PLA)
+
+A gestão corporativa de segurança frequentemente gera relatórios volumosos de varreduras de vulnerabilidades (Planilha de Levantamento e Gestão de Vulnerabilidades — PLA). Tradicionalmente, esses relatórios operam de forma desconectada da topologia real da infraestrutura em nuvem, dificultando a identificação imediata de squads responsáveis, aplicações impactadas e contexto arquitetural.
+
+O pipeline resolve esse desafio através de um motor de **correlação cruzada offline** (`src/vulnerability_analyzer.py`), cruzando os achados de segurança do PLA com a base canônica de inventário AWS e a análise de recursos órfãos.
+
+### 1. Como Executar a Auditoria
+
+#### Execução para Conta Única
+Para processar os CSVs de uma conta específica correlacionando com o arquivo do PLA:
+
+```bash
+python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx"
+```
+
+#### Execução em Lote para Múltiplas Contas (`--accounts-dir`)
+Para processar sequencialmente todas as contas sob um diretório raiz, filtrando as vulnerabilidades de cada conta com estrito isolamento:
+
+```bash
+python -m src.main --accounts-dir "./contas" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx" --no-diagram-images
+```
+
+O pipeline identifica automaticamente cada subpasta em `./contas` contendo arquivos `*.csv`, carrega a planilha PLA uma única vez em memória e realiza a filtragem e correlação dedicada para cada conta descoberta.
+
+### 2. Segregação Estrita por Conta AWS
+
+Para garantir total conformidade e impedir vazamento de dados (*data leak*) entre contas de ambientes distintos:
+- **Resolução de IDs e Aliases:** O módulo cruza a coluna `Account ID` e `Cloud Account` do PLA com a conta sendo processada.
+- **Normalização de 12 Dígitos:** IDs numéricos de conta AWS com menos de 12 dígitos recebem preenchimento de zeros à esquerda (`zfill(12)`), prevenindo perdas causadas por truncamento em ferramentas de planilha.
+- **Mapeamento Corporativo:** Utiliza o catálogo `accounts.json` para associar nomes amigáveis (ex.: `multicanais-dev`) ao ID numérico correspondente (`123456789012`).
+- Registros pertencentes a outras contas são estritamente ignorados durante o processamento da conta ativa.
+
+### 3. Regra de Matching em Cascata
+
+A correlação entre as ocorrências do PLA e os recursos do inventário AWS adota um algoritmo em cascata de alta precisão:
+
+```mermaid
+flowchart TD
+    V["Registro de Vulnerabilidade (PLA)"] --> M1{"Passo 1:<br/>Match por Asset ID?"}
+    M1 -- Sim --> R1["Correlacionado por asset_id<br/>(Identifier ou ARN exato)"]
+    M1 -- Não --> M2{"Passo 1b:<br/>Match por Sufixo de ARN?"}
+    M2 -- Sim --> R2["Correlacionado por arn_suffix<br/>(Ex.: i-xxxx em ARN completo)"]
+    M2 -- Não --> M3{"Passo 2:<br/>Match por Nome / Hostname?"}
+    M3 -- Sim --> R3["Correlacionado por name_or_hostname<br/>(Asset Name, Hostname ou CMDB Name)"]
+    M3 -- Não --> R4["Não Localizado no Inventário AWS<br/>(unmatched - Ativo legado/decomissionado)"]
+```
+
+1. **`asset_id` (Match Exato por ID do Ativo):** Compara `ID do Ativo` do PLA contra o identificador do recurso ou ARN canônico no inventário.
+2. **`arn_suffix` (Match por Sufixo de ARN):** Extrai o identificador final do ARN (ex.: `instance/i-0a1b2c3d` ➔ `i-0a1b2c3d`) para casos onde o PLA reporta ARNs completos e o Tag Editor lista apenas o ID do recurso, ou vice-versa.
+3. **`name_or_hostname` (Match Heurístico por Nome/Hostname/CMDB):** Busca por `Nome do Ativo`, `Hostname` ou `Nome do Ativo CMDB` contra a tag `Name`, nome amigável ou identificador do recurso.
+4. **`unmatched` (Não Localizado no Inventário):** Caso nenhum critério case, o registro é preservado na planilha da conta com status *"Não Localizado no Inventário AWS"*. Isso sinaliza ativos legados, já decomissionados ou criados sem tags obrigatórias.
+
+### 4. Sinergia FinOps & SecOps: Sinalização de Ativos Órfãos
+
+Um dos diferenciais estratégicos do pipeline é a integração nativa entre **FinOps** e **Segurança da Informação**:
+- O motor de correlação cruza os ativos vulneráveis com os resíduos detectados pelo `orphan_analyzer` (volumes EBS desanexados, Elastic IPs soltos, snapshots manuais residuais).
+- Ativos vulneráveis que se encontram órfãos são destacados com a sinalização **`Candidato a Órfão: Sim`**.
+- **Ação Recomendada de Prioridade Máxima:** A remediação mais econômica, rápida e segura para essas vulnerabilidades não exige aplicação de patches de software, mas sim o **decomissionamento definitivo** do recurso ocioso, reduzindo simultaneamente a superfície de ataque da organização e o custo mensal de nuvem.
+
+### 5. Estrutura da Planilha Gerada (`relatorio_vulnerabilidades_<conta>.xlsx`)
+
+A planilha entregue em `output/spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx` organiza as informações em 3 abas complementares:
+
+#### Aba 1: Dashboard Executivo
+Painel consolidado para liderança técnica, diretoria e times de segurança:
+- **Cards de KPI:**
+  - *Total de Vulnerabilidades* (com detalhe de abertas).
+  - *Críticas + Altas* (com soma ponderada dos níveis mais severos).
+  - *SLAs Estourados* (com contagem de vulnerabilidades exploradas em Pentest).
+  - *Em Ativos Expostos* (com contagem de vulnerabilidades passíveis de bloqueio).
+  - *Ativos Correlacionados* (total de ativos únicos correlacionados vs. não localizados).
+- **Tabela de Distribuição por Severidade GV:** Quantidade e percentual por faixa de severidade (*Crítica*, *Alta*, *Média*, *Baixa*, *Informativa*) com cores visuais padronizadas.
+- **Tabela de Status no Inventário AWS:** Distribuição de ativos únicos (*Ativo no Inventário*, *Sinalizados como Órfãos*, *Não Localizado*).
+- **Tabela Top 10 Vulnerabilidades:** Ocorrências mais recorrentes por nome no ambiente.
+- **Tabela Top Serviços AWS:** Serviços da nuvem mais afetados (EC2, RDS, EBS, etc.).
+
+#### Aba 2: Correlação Inventário AWS
+Visão agregada por **ativo único** contendo 18 colunas operacionais para priorização técnica:
+1. *Ativo (PLA)*
+2. *ID do Ativo (PLA)*
+3. *Status no Inventário AWS*
+4. *Identificador / ARN AWS*
+5. *Serviço AWS*
+6. *Tipo de Recurso*
+7. *Região*
+8. *Aplicação / Cluster*
+9. *Candidato a Órfão* (`Sim` / `Não`)
+10. *Ativo Exposto* (alerta vermelho com texto em negrito quando `Sim`)
+11. *Portas*
+12. *Total de Vulnerabilidades*
+13. *Severidade Máxima* (com preenchimento de cor correspondente à severidade)
+14. *Críticas*
+15. *Altas*
+16. *SLAs Estourados*
+17. *Principais CVEs / Vulnerabilidades*
+18. *Suporte 3 / Responsável*
+
+#### Aba 3: Vulnerabilidades Detalhadas
+Listagem analítica completa preservando a integridade das **52 colunas oficiais do PLA original**, antecedidas por **5 colunas analíticas do pipeline** (totalizando 57 colunas):
+- **Colunas Analíticas de Enriquecimento (Cabeçalho Verde Corporativo):**
+  1. *Status no Inventário AWS*
+  2. *Método de Correlação* (`asset_id`, `arn_suffix`, `name_or_hostname`, `unmatched`)
+  3. *Serviço AWS Correlacionado*
+  4. *Aplicação / Cluster Inferido*
+  5. *Candidato a Órfão* (`Sim` / `Não`)
+- **Colunas Oficiais do PLA (Cabeçalho Azul Institucional):**
+  Todas as 52 colunas do relatório oficial, incluindo `ID da Vulnerabilidade`, `Vulnerabilidade`, `Severidade GV`, `CVE`, `Status da Vulnerabilidade`, `SLA Estourado`, `Dias Restantes / Estourados`, `Passível de Bloqueio`, `Explorado em Pentest`, `Suporte 3`, entre outras.
+- **Formatação Condicional:** Realce visual para células de severidade e alertas vermelhos destacados para registros com `SLA Estourado = Sim`.
+
+### 6. Política de Compliance e Segurança da Informação
+
+> [!CAUTION]
+> Relatórios reais de vulnerabilidades (PLA) contêm dados altamente sensíveis sobre fragilidades, CVEs ativas e topologia de rede. **Nunca faça commit ou armazene dados reais de vulnerabilidades no repositório Git.**
+
+- **Proteção no `.gitignore`:** As pastas de dados brutos (`contas/`, relatórios `.xlsx` em pastas de insumo) estão configuradas no `.gitignore` para prevenir inclusões acidentais no controle de versão.
+- **Testes com Dados Sintéticos:** Todas as suites de testes automatizados utilizam fixtures sintéticas geradas em tempo de execução via `create_synthetic_pla_xlsx` no módulo `tests/test_vulnerability_models.py`, sem dependência de dados reais.
+- **Resiliência a Bloqueios de Arquivo (`PermissionError`):** Caso o operador tente executar o pipeline enquanto a planilha Excel de destino estiver aberta no Microsoft Excel, a ferramenta intercepta o erro graciosamente e instrui o usuário a fechar o arquivo antes de reiniciar, sem corromper os dados.
 
 ---
 
@@ -857,29 +1015,32 @@ Exemplo de saída esperada:
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: C:\Users\andre.luiz\Documents\resources multicanais
-collected 112 items
+rootdir: C:\Users\andre.luiz\Documents\github\resources multicanais\.worktrees\pla-vulnerability-correlation
+collected 130 items
 
-tests/test_account_resolver.py ......                                    [  5%]
-tests/test_correlator.py .......                                         [ 11%]
-tests/test_diagram_renderer.py ..........                                [ 20%]
-tests/test_docx_exporter.py ......                                       [ 25%]
-tests/test_e2e.py ..........                                             [ 34%]
-tests/test_excel_exporter.py .........                                   [ 42%]
-tests/test_finops.py ....                                                [ 46%]
-tests/test_finops_action_plan.py ......                                  [ 51%]
-tests/test_finops_analyzer.py ....                                       [ 55%]
-tests/test_finops_report_exporter.py ....                                [ 58%]
-tests/test_ingestion.py ........                                         [ 65%]
-tests/test_markdown_exporter.py .....                                    [ 70%]
-tests/test_models.py .....                                               [ 74%]
-tests/test_orphan_analyzer.py ...........                                [ 84%]
-tests/test_orphan_report_exporter.py ......                              [ 89%]
-tests/test_topology_analyzer.py ......                                   [ 95%]
-tests/test_topology_models.py .                                          [ 96%]
-tests/test_topology_report_exporter.py .....                             [100%]
+tests/test_account_resolver.py ......                                    [  4%]
+tests/test_correlator.py .......                                         [ 10%]
+tests/test_diagram_renderer.py ..........                                [ 17%]
+tests/test_docx_exporter.py ......                                       [ 22%]
+tests/test_e2e.py ...........                                            [ 30%]
+tests/test_excel_exporter.py ..........                                  [ 38%]
+tests/test_finops.py .....                                               [ 42%]
+tests/test_finops_action_plan.py ....                                    [ 45%]
+tests/test_finops_analyzer.py ...                                        [ 47%]
+tests/test_finops_report_exporter.py ....                                [ 50%]
+tests/test_ingestion.py ........                                         [ 56%]
+tests/test_markdown_exporter.py .....                                    [ 60%]
+tests/test_models.py .....                                               [ 64%]
+tests/test_orphan_analyzer.py ...........                                [ 73%]
+tests/test_orphan_report_exporter.py ......                              [ 77%]
+tests/test_topology_analyzer.py ......                                   [ 82%]
+tests/test_topology_models.py .                                          [ 83%]
+tests/test_topology_report_exporter.py .....                             [ 86%]
+tests/test_vulnerability_analyzer.py .........                           [ 93%]
+tests/test_vulnerability_excel.py ...                                    [ 96%]
+tests/test_vulnerability_models.py .....                                 [100%]
 
-============================ 112 passed in 3.38s =============================
+============================ 130 passed in 13.57s =============================
 ```
 
 Para rodar apenas um arquivo de teste específico:
