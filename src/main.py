@@ -1,9 +1,8 @@
 import argparse
-import re
 import sys
 from pathlib import Path
 from collections import Counter
-from typing import Tuple
+from typing import List, Optional, Tuple
 
 from src.ingestion import load_and_deduplicate_csvs
 from src.correlator import correlate_and_classify_resources
@@ -17,22 +16,40 @@ from src.exporters.finops_report import export_finops_opportunities_markdown
 from src.exporters.orphan_report import export_orphan_report_markdown
 from src.exporters.topology_report import export_topology_report_markdown
 from src.exporters.docx_report import convert_markdown_to_docx
+from src.exporters.vulnerability_excel import generate_vulnerability_workbook
 from src.models import InventoryReportData
 from src.account_resolver import resolve_account_info
 from src.finops_action_plan import build_finops_action_plan
+from src.vulnerability_analyzer import (
+    correlate_account_vulnerabilities,
+    filter_vulnerabilities_for_account,
+    load_pla_xlsx,
+)
+from src.vulnerability_models import VulnerabilityRecord
 
-def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: str = "", no_diagram_images: bool = False) -> Tuple[str, str, str, str, str, str]:
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    spreadsheets_dir = out_path / "spreadsheets"
-    markdowns_dir = out_path / "markdowns"
-    docs_dir = out_path / "docs"
-    diagrams_dir = out_path / "diagrams"
-    spreadsheets_dir.mkdir(parents=True, exist_ok=True)
-    markdowns_dir.mkdir(parents=True, exist_ok=True)
-    docs_dir.mkdir(parents=True, exist_ok=True)
-    diagrams_dir.mkdir(parents=True, exist_ok=True)
 
+def discover_account_dirs(accounts_dir: str) -> List[Path]:
+    root = Path(accounts_dir)
+    if not root.is_dir():
+        raise FileNotFoundError(f"Diretório de contas não encontrado: {accounts_dir}")
+    dirs = sorted(
+        d for d in root.iterdir()
+        if d.is_dir() and any(d.glob("*.csv"))
+    )
+    if not dirs:
+        raise ValueError(f"Nenhuma subpasta de conta com arquivos CSV encontrada em: {accounts_dir}")
+    return dirs
+
+
+def run_pipeline(
+    input_dir: str,
+    output_dir: str,
+    account: str = "",
+    catalog: str = "",
+    no_diagram_images: bool = False,
+    vulnerabilities_file: str = "",
+    preloaded_pla: Optional[Tuple[List[str], List[VulnerabilityRecord]]] = None,
+) -> Tuple[str, str, str, str, str, str, Optional[str]]:
     print(f"[*] Lendo e desduplicando CSVs em: {input_dir}")
     resources = load_and_deduplicate_csvs(input_dir)
     print(f"[+] Total de recursos canônicos consolidados: {len(resources)}")
@@ -48,6 +65,18 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     )
 
     print(f"[*] Conta identificada: {account_info.display_title}")
+
+    clean_account_name = account_info.file_slug
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    spreadsheets_dir = out_path / "spreadsheets" / clean_account_name
+    markdowns_dir = out_path / "markdowns" / clean_account_name
+    docs_dir = out_path / "docs" / clean_account_name
+    diagrams_dir = out_path / "diagrams" / clean_account_name
+    spreadsheets_dir.mkdir(parents=True, exist_ok=True)
+    markdowns_dir.mkdir(parents=True, exist_ok=True)
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    diagrams_dir.mkdir(parents=True, exist_ok=True)
 
     print("[*] Correlacionando recursos e inferindo aplicações...")
     resources, clusters = correlate_and_classify_resources(resources)
@@ -76,7 +105,6 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
         account_display=account_info.display_title
     )
 
-    clean_account_name = account_info.file_slug
     excel_file = str(spreadsheets_dir / f"inventario_{clean_account_name}.xlsx")
     md_file = str(markdowns_dir / f"relatorio_{clean_account_name}.md")
     finops_opp_md_filename = f"relatorio_oportunidades_finops_{clean_account_name}.md"
@@ -105,6 +133,24 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     # Compilação do Plano de Ação FinOps integrado
     action_plan = build_finops_action_plan(finops_analysis, orphan_analysis, report_data)
     print(f"[+] Plano de Ação FinOps compilado: {len(action_plan)} recursos identificados com potencial de otimização/descarte")
+
+    vuln_excel_file: Optional[str] = None
+    if preloaded_pla is not None or vulnerabilities_file:
+        pla_headers, pla_records = (
+            preloaded_pla if preloaded_pla is not None else load_pla_xlsx(vulnerabilities_file)
+        )
+        account_vulns = filter_vulnerabilities_for_account(pla_records, account_info)
+        print(f"[*] Correlacionando vulnerabilidades PLA ({len(account_vulns)} registros para {account_info.display_title})...")
+        vuln_report = correlate_account_vulnerabilities(
+            account_info,
+            resources,
+            account_vulns,
+            pla_headers,
+            orphan_analysis=orphan_analysis,
+        )
+        vuln_excel_file = str(spreadsheets_dir / f"relatorio_vulnerabilidades_{clean_account_name}.xlsx")
+        generate_vulnerability_workbook(vuln_report, vuln_excel_file)
+        print(f"[OK] Planilha de vulnerabilidades PLA gerada: {vuln_excel_file}")
 
     print(f"[*] Gerando pasta de trabalho Excel: {excel_file}")
     generate_excel_workbook(report_data, excel_file, topology_analysis=topology_analysis, action_plan=action_plan)
@@ -151,14 +197,17 @@ def run_pipeline(input_dir: str, output_dir: str, account: str = "", catalog: st
     print(f"[OK] Documentos Word (.docx) gerados com sucesso na pasta: {docs_dir}")
 
     print("[✓] Processamento concluído com sucesso!")
-    return excel_file, md_file, finops_opp_md_path, orphan_md_path, topology_md_path, action_plan_excel_file
+    return excel_file, md_file, finops_opp_md_path, orphan_md_path, topology_md_path, action_plan_excel_file, vuln_excel_file
+
 
 def main():
     parser = argparse.ArgumentParser(description="Mapeador de Recursos AWS e FinOps Pipeline")
     parser.add_argument("--input-dir", default="./", help="Diretório contendo os arquivos CSV de exportação")
+    parser.add_argument("--accounts-dir", default="", help="Diretório raiz contendo subpastas de contas AWS (cada uma com seus CSVs)")
     parser.add_argument("--output-dir", default="./output", help="Diretório de saída para os relatórios gerados")
     parser.add_argument("--account", default="", help="Nome ou ID da conta AWS para titulação (se omitido, autodetecta da coluna 'Conta da AWS')")
     parser.add_argument("--catalog", default="", help="Caminho para arquivo de catálogo de aplicações (applications.json)")
+    parser.add_argument("--vulnerabilities-file", default="", help="Caminho para planilha XLSX de vulnerabilidades PLA")
     parser.add_argument(
         "--no-diagram-images",
         action="store_true",
@@ -168,13 +217,28 @@ def main():
     args = parser.parse_args()
 
     try:
-        run_pipeline(
-            args.input_dir,
-            args.output_dir,
-            args.account,
-            args.catalog,
-            no_diagram_images=args.no_diagram_images
-        )
+        preloaded_pla = load_pla_xlsx(args.vulnerabilities_file) if args.vulnerabilities_file else None
+        if args.accounts_dir:
+            for account_dir in discover_account_dirs(args.accounts_dir):
+                run_pipeline(
+                    str(account_dir),
+                    args.output_dir,
+                    account=args.account,
+                    catalog=args.catalog,
+                    no_diagram_images=args.no_diagram_images,
+                    vulnerabilities_file=args.vulnerabilities_file,
+                    preloaded_pla=preloaded_pla,
+                )
+        else:
+            run_pipeline(
+                args.input_dir,
+                args.output_dir,
+                account=args.account,
+                catalog=args.catalog,
+                no_diagram_images=args.no_diagram_images,
+                vulnerabilities_file=args.vulnerabilities_file,
+                preloaded_pla=preloaded_pla,
+            )
     except PermissionError as pe:
         print(f"\n[!] Erro de Permissão: {pe}\n", file=sys.stderr)
         sys.exit(1)
