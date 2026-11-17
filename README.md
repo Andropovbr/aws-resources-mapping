@@ -191,7 +191,7 @@ resources multicanais/
 │   ├── finops_analyzer.py         # Análise de oportunidades, estimativas e playbooks
 │   ├── orphan_analyzer.py         # Auditoria de recursos órfãos nos 5 domínios e playbooks
 │   ├── topology_analyzer.py       # Motor de classificação em camadas, resolução de ownership e grafo de conexões
-│   ├── vulnerability_models.py    # Modelos de dados, enums e fixtures sintéticas para PLA
+│   ├── vulnerability_models.py    # Dataclasses, PLA_OFFICIAL_HEADERS (52 colunas) e helpers de severidade/booleanos
 │   ├── vulnerability_analyzer.py  # Ingestão do PLA, filtro por conta e correlação em cascata
 │   └── exporters/
 │       ├── __init__.py
@@ -204,6 +204,9 @@ resources multicanais/
 │       ├── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
 │       └── vulnerability_excel.py # Geração do workbook de correlação de vulnerabilidades PLA (3 abas)
 ├── tests/                         # Suite de testes unitários e de integração (130 testes)
+│   ├── fixtures/
+│   │   ├── __init__.py
+│   │   └── pla_synthetic.py       # Gerador de planilhas PLA sintéticas (create_synthetic_pla_xlsx) para testes
 │   ├── test_account_resolver.py
 │   ├── test_correlator.py
 │   ├── test_diagram_renderer.py
@@ -324,17 +327,17 @@ python -m src.main --input-dir "./contas/multicanais-dev" --no-diagram-images
 ```
 
 #### Exemplo 6: Auditoria e Correlação de Vulnerabilidades PLA (Conta Única)
-Correlaciona as vulnerabilidades da planilha corporativa PLA com o inventário da conta selecionada:
+Correlaciona as vulnerabilidades da planilha corporativa PLA (mantida em diretório **externo** ao repositório Git) com o inventário da conta selecionada:
 
 ```bash
-python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx"
+python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "C:\caminho\externo\pla-vulnerabilidades.xlsx"
 ```
 
 #### Exemplo 7: Processamento em Lote para Todas as Contas com Vulnerabilidades PLA
-Processa sequencialmente todas as contas presentes no diretório raiz de contas (`contas/`), filtrando as vulnerabilidades de cada conta com isolamento estrito:
+Processa sequencialmente todas as contas presentes no diretório raiz de contas (`contas/`), filtrando as vulnerabilidades de cada conta com isolamento estrito a partir de um arquivo PLA armazenado **fora** do repositório:
 
 ```bash
-python -m src.main --accounts-dir "./contas" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx" --no-diagram-images
+python -m src.main --accounts-dir "./contas" --vulnerabilities-file "C:\caminho\externo\pla-vulnerabilidades.xlsx" --no-diagram-images
 ```
 
 ---
@@ -890,17 +893,17 @@ O pipeline resolve esse desafio através de um motor de **correlação cruzada o
 ### 1. Como Executar a Auditoria
 
 #### Execução para Conta Única
-Para processar os CSVs de uma conta específica correlacionando com o arquivo do PLA:
+Para processar os CSVs de uma conta específica correlacionando com o arquivo do PLA (mantido **fora** do diretório do repositório):
 
 ```bash
-python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx"
+python -m src.main --input-dir "./contas/multicanais-dev" --vulnerabilities-file "C:\caminho\externo\pla-vulnerabilidades.xlsx"
 ```
 
 #### Execução em Lote para Múltiplas Contas (`--accounts-dir`)
 Para processar sequencialmente todas as contas sob um diretório raiz, filtrando as vulnerabilidades de cada conta com estrito isolamento:
 
 ```bash
-python -m src.main --accounts-dir "./contas" --vulnerabilities-file "./relatorios/pla-vulnerabilidades.xlsx" --no-diagram-images
+python -m src.main --accounts-dir "./contas" --vulnerabilities-file "C:\caminho\externo\pla-vulnerabilidades.xlsx" --no-diagram-images
 ```
 
 O pipeline identifica automaticamente cada subpasta em `./contas` contendo arquivos `*.csv`, carrega a planilha PLA uma única vez em memória e realiza a filtragem e correlação dedicada para cada conta descoberta.
@@ -908,7 +911,7 @@ O pipeline identifica automaticamente cada subpasta em `./contas` contendo arqui
 ### 2. Segregação Estrita por Conta AWS
 
 Para garantir total conformidade e impedir vazamento de dados (*data leak*) entre contas de ambientes distintos:
-- **Resolução de IDs e Aliases:** O módulo cruza a coluna `Account ID` e `Cloud Account` do PLA com a conta sendo processada.
+- **Resolução de IDs e Aliases:** O módulo cruza as colunas `"ID da Conta"` e `"Conta Cloud"` do PLA com a conta sendo processada.
 - **Normalização de 12 Dígitos:** IDs numéricos de conta AWS com menos de 12 dígitos recebem preenchimento de zeros à esquerda (`zfill(12)`), prevenindo perdas causadas por truncamento em ferramentas de planilha.
 - **Mapeamento Corporativo:** Utiliza o catálogo `accounts.json` para associar nomes amigáveis (ex.: `multicanais-dev`) ao ID numérico correspondente (`123456789012`).
 - Registros pertencentes a outras contas são estritamente ignorados durante o processamento da conta ativa.
@@ -924,14 +927,14 @@ flowchart TD
     M1 -- Não --> M2{"Passo 1b:<br/>Match por Sufixo de ARN?"}
     M2 -- Sim --> R2["Correlacionado por arn_suffix<br/>(Ex.: i-xxxx em ARN completo)"]
     M2 -- Não --> M3{"Passo 2:<br/>Match por Nome / Hostname?"}
-    M3 -- Sim --> R3["Correlacionado por name_or_hostname<br/>(Asset Name, Hostname ou CMDB Name)"]
-    M3 -- Não --> R4["Não Localizado no Inventário AWS<br/>(unmatched - Ativo legado/decomissionado)"]
+    M3 -- Sim --> R3["Correlacionado por name_or_hostname<br/>(Nome do Ativo, Hostname ou Nome do Ativo CMDB)"]
+    M3 -- Não --> R4["Não Localizado no Inventário<br/>(unmatched - Ativo legado/decomissionado)"]
 ```
 
 1. **`asset_id` (Match Exato por ID do Ativo):** Compara `ID do Ativo` do PLA contra o identificador do recurso ou ARN canônico no inventário.
 2. **`arn_suffix` (Match por Sufixo de ARN):** Extrai o identificador final do ARN (ex.: `instance/i-0a1b2c3d` ➔ `i-0a1b2c3d`) para casos onde o PLA reporta ARNs completos e o Tag Editor lista apenas o ID do recurso, ou vice-versa.
 3. **`name_or_hostname` (Match Heurístico por Nome/Hostname/CMDB):** Busca por `Nome do Ativo`, `Hostname` ou `Nome do Ativo CMDB` contra a tag `Name`, nome amigável ou identificador do recurso.
-4. **`unmatched` (Não Localizado no Inventário):** Caso nenhum critério case, o registro é preservado na planilha da conta com status *"Não Localizado no Inventário AWS"*. Isso sinaliza ativos legados, já decomissionados ou criados sem tags obrigatórias.
+4. **`unmatched` (Não Localizado no Inventário):** Caso nenhum critério case, o registro é preservado na planilha da conta com status `"Não Localizado no Inventário"`. Isso sinaliza ativos legados, já decomissionados ou criados sem tags obrigatórias.
 
 ### 4. Sinergia FinOps & SecOps: Sinalização de Ativos Órfãos
 
@@ -953,7 +956,7 @@ Painel consolidado para liderança técnica, diretoria e times de segurança:
   - *Em Ativos Expostos* (com contagem de vulnerabilidades passíveis de bloqueio).
   - *Ativos Correlacionados* (total de ativos únicos correlacionados vs. não localizados).
 - **Tabela de Distribuição por Severidade GV:** Quantidade e percentual por faixa de severidade (*Crítica*, *Alta*, *Média*, *Baixa*, *Informativa*) com cores visuais padronizadas.
-- **Tabela de Status no Inventário AWS:** Distribuição de ativos únicos (*Ativo no Inventário*, *Sinalizados como Órfãos*, *Não Localizado*).
+- **Tabela de Status no Inventário AWS:** Distribuição de ativos únicos (*Ativo no Inventário*, *Sinalizados como Órfãos*, *Não Localizado no Inventário*).
 - **Tabela Top 10 Vulnerabilidades:** Ocorrências mais recorrentes por nome no ambiente.
 - **Tabela Top Serviços AWS:** Serviços da nuvem mais afetados (EC2, RDS, EBS, etc.).
 
@@ -987,7 +990,7 @@ Listagem analítica completa preservando a integridade das **52 colunas oficiais
   4. *Aplicação / Cluster Inferido*
   5. *Candidato a Órfão* (`Sim` / `Não`)
 - **Colunas Oficiais do PLA (Cabeçalho Azul Institucional):**
-  Todas as 52 colunas do relatório oficial, incluindo `ID da Vulnerabilidade`, `Vulnerabilidade`, `Severidade GV`, `CVE`, `Status da Vulnerabilidade`, `SLA Estourado`, `Dias Restantes / Estourados`, `Passível de Bloqueio`, `Explorado em Pentest`, `Suporte 3`, entre outras.
+  Todas as 52 colunas do relatório oficial (`PLA_OFFICIAL_HEADERS`), incluindo `"ID da Vulnerabilidade"`, `"Nome da Vulnerabilidade"`, `"Status"`, `"Severidade GV"`, `"CVE"`, `"Tempo em Aberto"`, `"SLA Associado"`, `"SLA Estourado"`, `"Passivel de bloqueio"`, `"Explorada via Pentest"`, `"Suporte 3"`, entre outras.
 - **Formatação Condicional:** Realce visual para células de severidade e alertas vermelhos destacados para registros com `SLA Estourado = Sim`.
 
 ### 6. Política de Compliance e Segurança da Informação
@@ -995,8 +998,8 @@ Listagem analítica completa preservando a integridade das **52 colunas oficiais
 > [!CAUTION]
 > Relatórios reais de vulnerabilidades (PLA) contêm dados altamente sensíveis sobre fragilidades, CVEs ativas e topologia de rede. **Nunca faça commit ou armazene dados reais de vulnerabilidades no repositório Git.**
 
-- **Proteção no `.gitignore`:** As pastas de dados brutos (`contas/`, relatórios `.xlsx` em pastas de insumo) estão configuradas no `.gitignore` para prevenir inclusões acidentais no controle de versão.
-- **Testes com Dados Sintéticos:** Todas as suites de testes automatizados utilizam fixtures sintéticas geradas em tempo de execução via `create_synthetic_pla_xlsx` no módulo `tests/test_vulnerability_models.py`, sem dependência de dados reais.
+- **Proteção no `.gitignore` e Armazenamento Externo:** O arquivo `.gitignore` ignora apenas `contas/*` e `output/` (além de `.superpowers/`, `.worktrees/`, `__pycache__/`, `*.pyc` e `.pytest_cache/`) — arquivos `.xlsx` ou subpastas arbitrárias dentro do repositório **não** são ignorados automaticamente. Por isso, mantenha os arquivos reais de vulnerabilidades PLA (`.xlsx`) sempre **fora do diretório do repositório** (por exemplo, em `C:\caminho\externo\pla-vulnerabilidades.xlsx`) e aponte para eles via `--vulnerabilities-file`.
+- **Testes com Dados Sintéticos:** Todas as suites de testes automatizados utilizam fixtures sintéticas geradas em tempo de execução via `create_synthetic_pla_xlsx` no módulo `tests/fixtures/pla_synthetic.py` (consumido por `tests/test_vulnerability_models.py`, `tests/test_vulnerability_analyzer.py`, `tests/test_vulnerability_excel.py` e `tests/test_e2e.py`), sem dependência de dados reais.
 - **Resiliência a Bloqueios de Arquivo (`PermissionError`):** Caso o operador tente executar o pipeline enquanto a planilha Excel de destino estiver aberta no Microsoft Excel, a ferramenta intercepta o erro graciosamente e instrui o usuário a fechar o arquivo antes de reiniciar, sem corromper os dados.
 
 ---
