@@ -384,3 +384,39 @@ def test_main_cli_multi_account_with_vulnerabilities(tmp_path: Path, monkeypatch
     assert hml_vuln.exists()
     assert openpyxl.load_workbook(dev_vuln)["Vulnerabilidades Detalhadas"].cell(row=2, column=6).value == "V-DEV-1"
     assert openpyxl.load_workbook(hml_vuln)["Vulnerabilidades Detalhadas"].cell(row=2, column=6).value == "V-HML-1"
+
+
+def test_main_cli_accounts_dir_ignores_account_flag_override(tmp_path: Path, monkeypatch):
+    accounts_root = tmp_path / "contas"
+    dev_dir = accounts_root / "multicanais-dev"
+    hml_dir = accounts_root / "multicanais-hml"
+    dev_dir.mkdir(parents=True)
+    hml_dir.mkdir(parents=True)
+
+    header = "Identificador,ARN,Tipo de recurso,Região,Conta da AWS,Aplicação,CfnResourceType,LastReportedAt,Serviço,Tags\n"
+    (dev_dir / "ec2.csv").write_text(
+        header + "i-dev1,arn:aws:ec2:us-east-1:807445251352:instance/i-dev1,ec2:instance,us-east-1,807445251352,-,AWS::EC2::Instance,2026-10-10,ec2,0\n",
+        encoding="utf-8",
+    )
+    (hml_dir / "ec2.csv").write_text(
+        header + "i-hml1,arn:aws:ec2:us-east-1:014134389427:instance/i-hml1,ec2:instance,us-east-1,014134389427,-,AWS::EC2::Instance,2026-10-10,ec2,0\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "output"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "src/main.py",
+            "--accounts-dir", str(accounts_root),
+            "--output-dir", str(out_dir),
+            "--account", "override-slug",
+            "--no-diagram-images",
+        ],
+    )
+    main()
+
+    assert (out_dir / "spreadsheets" / "multicanais-dev" / "inventario_multicanais-dev.xlsx").exists()
+    assert (out_dir / "spreadsheets" / "multicanais-hml" / "inventario_multicanais-hml.xlsx").exists()
+    assert not (out_dir / "spreadsheets" / "override-slug").exists()

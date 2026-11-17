@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-130%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-135%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -203,7 +203,7 @@ resources multicanais/
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
 │       ├── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
 │       └── vulnerability_excel.py # Geração do workbook de correlação de vulnerabilidades PLA (3 abas)
-├── tests/                         # Suite de testes unitários e de integração (130 testes)
+├── tests/                         # Suite de testes unitários e de integração (135 testes)
 │   ├── fixtures/
 │   │   ├── __init__.py
 │   │   └── pla_synthetic.py       # Gerador de planilhas PLA sintéticas (create_synthetic_pla_xlsx) para testes
@@ -983,7 +983,7 @@ Visão agregada por **ativo único** contendo 18 colunas operacionais para prior
 
 #### Aba 3: Vulnerabilidades Detalhadas
 Listagem analítica completa preservando a integridade das **52 colunas oficiais do PLA original**, antecedidas por **5 colunas analíticas do pipeline** (totalizando 57 colunas):
-- **Colunas Analíticas de Enriquecimento (Cabeçalho Verde Corporativo):**
+- **Colunas Analíticas de Enriquecimento (Cabeçalho Azul Ardósia):**
   1. *Status no Inventário AWS*
   2. *Método de Correlação* (`asset_id`, `arn_suffix`, `name_or_hostname`, `unmatched`)
   3. *Serviço AWS Correlacionado*
@@ -1018,14 +1018,14 @@ Exemplo de saída esperada:
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: C:\Users\andre.luiz\Documents\github\resources multicanais\.worktrees\pla-vulnerability-correlation
-collected 130 items
+rootdir: C:\Users\andre.luiz\Documents\github\resources multicanais
+collected 135 items
 
 tests/test_account_resolver.py ......                                    [  4%]
-tests/test_correlator.py .......                                         [ 10%]
+tests/test_correlator.py .......                                         [  9%]
 tests/test_diagram_renderer.py ..........                                [ 17%]
-tests/test_docx_exporter.py ......                                       [ 22%]
-tests/test_e2e.py ...........                                            [ 30%]
+tests/test_docx_exporter.py ......                                       [ 21%]
+tests/test_e2e.py .............                                          [ 31%]
 tests/test_excel_exporter.py ..........                                  [ 38%]
 tests/test_finops.py .....                                               [ 42%]
 tests/test_finops_action_plan.py ....                                    [ 45%]
@@ -1033,17 +1033,17 @@ tests/test_finops_analyzer.py ...                                        [ 47%]
 tests/test_finops_report_exporter.py ....                                [ 50%]
 tests/test_ingestion.py ........                                         [ 56%]
 tests/test_markdown_exporter.py .....                                    [ 60%]
-tests/test_models.py .....                                               [ 64%]
-tests/test_orphan_analyzer.py ...........                                [ 73%]
-tests/test_orphan_report_exporter.py ......                              [ 77%]
-tests/test_topology_analyzer.py ......                                   [ 82%]
-tests/test_topology_models.py .                                          [ 83%]
-tests/test_topology_report_exporter.py .....                             [ 86%]
-tests/test_vulnerability_analyzer.py .........                           [ 93%]
-tests/test_vulnerability_excel.py ...                                    [ 96%]
+tests/test_models.py .....                                               [ 63%]
+tests/test_orphan_analyzer.py ...........                                [ 71%]
+tests/test_orphan_report_exporter.py ......                              [ 76%]
+tests/test_topology_analyzer.py ......                                   [ 80%]
+tests/test_topology_models.py .                                          [ 81%]
+tests/test_topology_report_exporter.py .....                             [ 85%]
+tests/test_vulnerability_analyzer.py ...........                         [ 93%]
+tests/test_vulnerability_excel.py ....                                   [ 96%]
 tests/test_vulnerability_models.py .....                                 [100%]
 
-============================ 130 passed in 13.57s =============================
+============================= 135 passed in 7.47s =============================
 ```
 
 Para rodar apenas um arquivo de teste específico:

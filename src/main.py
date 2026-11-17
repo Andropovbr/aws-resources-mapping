@@ -223,7 +223,7 @@ def main():
                 run_pipeline(
                     str(account_dir),
                     args.output_dir,
-                    account=args.account,
+                    account="",
                     catalog=args.catalog,
                     no_diagram_images=args.no_diagram_images,
                     vulnerabilities_file=args.vulnerabilities_file,
