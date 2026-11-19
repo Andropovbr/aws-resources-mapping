@@ -253,7 +253,10 @@ def reconcile_product_cycles(
         assert ec is not None and ac is not None
 
         diff_days = _date_diff_days(ec.eol_date, ac.eol_date)
-        status_mismatch = (ec.eol_date is None) != (ac.eol_date is None)
+        status_mismatch = (
+            (ec.eol_date is None) != (ac.eol_date is None)
+            or (ec.is_eol is not None and ac.is_eol is not None and ec.is_eol != ac.is_eol)
+        )
         has_discrepancy = (diff_days is not None and diff_days > 7) or status_mismatch
 
         note = ""
@@ -271,12 +274,13 @@ def reconcile_product_cycles(
                 )
             )
 
+        resolved_eol_date = None if (ac.eol_date is None and ac.is_eol is False) else (ac.eol_date or ec.eol_date)
         merged.append(
             ReleaseCycle(
                 product=product,
                 cycle=ec.cycle,
                 release_date=ec.release_date or ac.release_date,
-                eol_date=ac.eol_date or ec.eol_date,
+                eol_date=resolved_eol_date,
                 is_eol=ac.is_eol if ac.is_eol is not None else ec.is_eol,
                 extended_support_date=ac.extended_support_date or ec.extended_support_date,
                 lts=ec.lts or ac.lts,
@@ -437,11 +441,15 @@ def load_eol_catalog(
             merged, discrepancies = reconcile_product_cycles(product, eol_cycles, aws_cycles)
             # Preserve baseline LTS hints if online source omitted them
             if product in baseline_products:
-                lts_map = {c.cycle: c.lts for c in baseline_products[product]}
+                lts_map = {c.cycle.lower(): c.lts for c in baseline_products[product]}
                 for c in merged:
-                    if not c.lts and lts_map.get(c.cycle):
+                    if not c.lts and lts_map.get(c.cycle.lower()):
                         c.lts = True
-            consolidated[product] = merged
+            # Merge onto existing baseline/cache cycles so partial online responses keep historical cycles
+            existing_cycles = consolidated.get(product, [])
+            merged_keys = {c.cycle.lower() for c in merged}
+            preserved = [c for c in existing_cycles if c.cycle.lower() not in merged_keys]
+            consolidated[product] = merged + preserved
             meta.discrepancies.extend(discrepancies)
         else:
             meta.products_from_fallback += 1
