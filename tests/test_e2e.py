@@ -13,13 +13,20 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     
     out_dir = tmp_path / "output"
     
-    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path = run_pipeline(
+    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path, mod_md_path, mod_excel_path = run_pipeline(
         input_dir=str(tmp_path),
         output_dir=str(out_dir),
-        account="testaccount"
+        account="testaccount",
+        offline_eol=True,
     )
     
     assert vuln_excel_path is None
+    assert Path(mod_md_path).exists()
+    assert Path(mod_md_path).name == "relatorio_modernizacao_testaccount.md"
+    assert Path(mod_md_path).parent == out_dir / "markdowns" / "testaccount"
+    assert Path(mod_excel_path).exists()
+    assert Path(mod_excel_path).name == "relatorio_modernizacao_testaccount.xlsx"
+    assert Path(mod_excel_path).parent == out_dir / "spreadsheets" / "testaccount"
     assert Path(excel_path).exists()
     assert Path(excel_path).parent == out_dir / "spreadsheets" / "testaccount"
     assert Path(md_path).exists()
@@ -62,6 +69,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     assert (docs_dir / "relatorio_oportunidades_finops_testaccount.docx").exists()
     assert (docs_dir / "relatorio_recursos_orfaos_testaccount.docx").exists()
     assert (docs_dir / "relatorio_arquitetura_aplicacoes_testaccount.docx").exists()
+    assert (docs_dir / "relatorio_modernizacao_testaccount.docx").exists()
     assert (out_dir / "diagrams" / "testaccount").exists()
 
 def test_run_pipeline_empty_dir_raises_error(tmp_path: Path):
@@ -84,7 +92,8 @@ def test_main_cli(tmp_path: Path, monkeypatch):
         "src/main.py",
         "--input-dir", str(tmp_path),
         "--output-dir", str(out_dir),
-        "--account", "test-account"
+        "--account", "test-account",
+        "--offline-eol",
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     main()
@@ -111,7 +120,8 @@ def test_main_cli_default_account_autodetect(tmp_path: Path, monkeypatch):
     test_args = [
         "src/main.py",
         "--input-dir", str(tmp_path),
-        "--output-dir", str(out_dir)
+        "--output-dir", str(out_dir),
+        "--offline-eol",
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     main()
@@ -136,7 +146,8 @@ def test_main_cli_unmapped_account_id_fallback(tmp_path: Path, monkeypatch):
     test_args = [
         "src/main.py",
         "--input-dir", str(tmp_path),
-        "--output-dir", str(out_dir)
+        "--output-dir", str(out_dir),
+        "--offline-eol",
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     main()
@@ -162,7 +173,8 @@ def test_main_cli_account_sanitization(tmp_path: Path, monkeypatch):
         "src/main.py",
         "--input-dir", str(tmp_path),
         "--output-dir", str(out_dir),
-        "--account", "acct/prod:team*1"
+        "--account", "acct/prod:team*1",
+        "--offline-eol",
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     main()
@@ -182,10 +194,12 @@ def test_pipeline_e2e_includes_topology(tmp_path: Path):
     csv_file.write_text(header + row, encoding="utf-8")
 
     out_dir = tmp_path / "output"
-    res = run_pipeline(input_dir=str(tmp_path), output_dir=str(out_dir))
-    assert len(res) == 7
-    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path = res
+    res = run_pipeline(input_dir=str(tmp_path), output_dir=str(out_dir), offline_eol=True)
+    assert len(res) == 9
+    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path, mod_md_path, mod_excel_path = res
     assert vuln_excel_path is None
+    assert Path(mod_md_path).exists()
+    assert Path(mod_excel_path).exists()
 
     assert Path(topology_path).exists()
     assert Path(action_plan_path).exists()
@@ -224,6 +238,7 @@ def test_main_cli_with_catalog_flag(tmp_path: Path, monkeypatch):
         "--output-dir", str(out_dir),
         "--account", "vdo-account",
         "--catalog", str(catalog_file),
+        "--offline-eol",
         "--no-diagram-images"
     ]
     monkeypatch.setattr(sys, "argv", test_args)
@@ -248,6 +263,7 @@ def test_main_cli_no_diagram_images(tmp_path: Path, monkeypatch):
         "--input-dir", str(tmp_path),
         "--output-dir", str(out_dir),
         "--account", "offline-account",
+        "--offline-eol",
         "--no-diagram-images"
     ]
     monkeypatch.setattr("sys.argv", test_args)
@@ -264,6 +280,7 @@ def test_main_cli_error_exit(tmp_path: Path, monkeypatch):
         "src/main.py",
         "--input-dir", str(empty_in),
         "--output-dir", str(out_dir),
+        "--offline-eol",
     ]
     monkeypatch.setattr(sys, "argv", test_args)
     with pytest.raises(SystemExit) as excinfo:
@@ -312,6 +329,7 @@ def test_main_cli_with_vulnerabilities_file_single_account(tmp_path: Path, monke
             "--input-dir", str(in_dir),
             "--output-dir", str(out_dir),
             "--vulnerabilities-file", str(pla_xlsx),
+            "--offline-eol",
             "--no-diagram-images",
         ],
     )
@@ -373,6 +391,7 @@ def test_main_cli_multi_account_with_vulnerabilities(tmp_path: Path, monkeypatch
             "--accounts-dir", str(accounts_root),
             "--output-dir", str(out_dir),
             "--vulnerabilities-file", str(pla_xlsx),
+            "--offline-eol",
             "--no-diagram-images",
         ],
     )
@@ -412,6 +431,7 @@ def test_main_cli_accounts_dir_ignores_account_flag_override(tmp_path: Path, mon
             "--accounts-dir", str(accounts_root),
             "--output-dir", str(out_dir),
             "--account", "override-slug",
+            "--offline-eol",
             "--no-diagram-images",
         ],
     )
@@ -420,3 +440,87 @@ def test_main_cli_accounts_dir_ignores_account_flag_override(tmp_path: Path, mon
     assert (out_dir / "spreadsheets" / "multicanais-dev" / "inventario_multicanais-dev.xlsx").exists()
     assert (out_dir / "spreadsheets" / "multicanais-hml" / "inventario_multicanais-hml.xlsx").exists()
     assert not (out_dir / "spreadsheets" / "override-slug").exists()
+
+
+def test_main_cli_modernization_with_snapshots_and_offline_fallback(tmp_path: Path, monkeypatch):
+    import json
+
+    in_dir = tmp_path / "contas" / "multicanais-dev"
+    snap_dir = in_dir / "snapshots"
+    snap_dir.mkdir(parents=True)
+
+    header = "Identificador,ARN,Tipo de recurso,Região,Conta da AWS,Aplicação,CfnResourceType,LastReportedAt,Serviço,Tags\n"
+    row_rds = "canaisdb-02,arn:aws:rds:ca-central-1:807445251352:db:canaisdb-02,rds:db,ca-central-1,807445251352,-,AWS::RDS::DBInstance,2026-10-10,rds,0\n"
+    row_ec2 = "i-090d9b01ccf2af5ae,arn:aws:ec2:ca-central-1:807445251352:instance/i-090d9b01ccf2af5ae,ec2:instance,ca-central-1,807445251352,-,AWS::EC2::Instance,2026-10-10,ec2,0\n"
+    (in_dir / "resources.csv").write_text(header + row_rds + row_ec2, encoding="utf-8")
+
+    (snap_dir / "rds.json").write_text(
+        json.dumps({
+            "DBInstances": [
+                {
+                    "DBInstanceIdentifier": "canaisdb-02",
+                    "DBInstanceArn": "arn:aws:rds:ca-central-1:807445251352:db:canaisdb-02",
+                    "Engine": "postgres",
+                    "EngineVersion": "13.14",
+                }
+            ]
+        }),
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "output"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "src/main.py",
+            "--input-dir", str(in_dir),
+            "--output-dir", str(out_dir),
+            "--offline-eol",
+            "--no-diagram-images",
+        ],
+    )
+    main()
+
+    mod_md = out_dir / "markdowns" / "multicanais-dev" / "relatorio_modernizacao_multicanais-dev.md"
+    mod_docx = out_dir / "docs" / "multicanais-dev" / "relatorio_modernizacao_multicanais-dev.docx"
+    mod_xlsx = out_dir / "spreadsheets" / "multicanais-dev" / "relatorio_modernizacao_multicanais-dev.xlsx"
+    assert mod_md.is_file()
+    assert mod_docx.is_file()
+    assert mod_xlsx.is_file()
+    md_text = mod_md.read_text(encoding="utf-8")
+    assert "canaisdb-02" in md_text
+    assert "13.14" in md_text
+    wb = openpyxl.load_workbook(mod_xlsx)
+    assert "Componentes e Versões" in wb.sheetnames
+    assert "Investigação Manual" in wb.sheetnames
+
+
+def test_run_pipeline_online_eol_fallback_warning(tmp_path: Path, monkeypatch):
+    from urllib.error import URLError
+    import src.eol_catalog as eol_catalog_mod
+
+    in_dir = tmp_path / "contas" / "multicanais-dev"
+    in_dir.mkdir(parents=True)
+    header = "Identificador,ARN,Tipo de recurso,Região,Conta da AWS,Aplicação,CfnResourceType,LastReportedAt,Serviço,Tags\n"
+    row_rds = "canaisdb-02,arn:aws:rds:ca-central-1:807445251352:db:canaisdb-02,rds:db,ca-central-1,807445251352,-,AWS::RDS::DBInstance,2026-10-10,rds,0\n"
+    (in_dir / "resources.csv").write_text(header + row_rds, encoding="utf-8")
+
+    def _failing_fetcher(url: str, timeout: float = 5.0) -> str:
+        raise URLError("Simulated network outage")
+
+    monkeypatch.setattr(eol_catalog_mod, "_default_http_fetcher", _failing_fetcher)
+
+    out_dir = tmp_path / "output"
+    res = run_pipeline(
+        input_dir=str(in_dir),
+        output_dir=str(out_dir),
+        no_diagram_images=True,
+        offline_eol=False,
+    )
+    assert len(res) == 9
+    mod_md_path = Path(res[7])
+    assert mod_md_path.is_file()
+    md_text = mod_md_path.read_text(encoding="utf-8")
+    assert "Avisos de Coleta (Fallback Gracioso)" in md_text
+    assert "Coleta online indisponível; utilizando fallback local" in md_text

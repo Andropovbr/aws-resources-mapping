@@ -30,6 +30,7 @@ A ferramenta opera em modelo **offline-first**, processando exportações CSV ge
 - [Identificação de Recursos Órfãos e Playbooks de Limpeza](#identificação-de-recursos-órfãos-e-playbooks-de-limpeza)
 - [Topologia de Arquitetura de Aplicações e Governança (Ownership)](#topologia-de-arquitetura-de-aplicações-e-governança-ownership)
 - [Auditoria e Correlação de Vulnerabilidades (PLA)](#auditoria-e-correlação-de-vulnerabilidades-pla)
+- [Auditoria de Defasagem Tecnológica (EOL) e Modernização](#auditoria-de-defasagem-tecnológica-eol-e-modernização)
 - [Execução de Testes Automatizados](#execução-de-testes-automatizados)
 - [Licença e Governança](#licença-e-governança)
 
@@ -285,6 +286,8 @@ python -m src.main [opções]
 | `--account` | String | `""` | Identificador ou apelido da conta AWS. Se omitido, é detectado automaticamente a partir da coluna `Conta da AWS` dos CSVs. |
 | `--catalog` | String | `""` | Caminho para o catálogo declarativo de aplicações e governança (ex.: `catalog/applications.json`). Se omitido, o pipeline busca automaticamente por `catalog/applications.json` ou `applications.json`. |
 | `--vulnerabilities-file` | String | `""` | Caminho para o arquivo XLSX de vulnerabilidades da PLA (Planilha de Levantamento de Vulnerabilidades) para correlação cruzada com o inventário AWS. |
+| `--offline-eol` | Flag | `False` | Executa a auditoria de defasagem tecnológica (EOL) em modo estritamente offline, utilizando apenas o cache local (`catalog/eol_cache.json`) e o baseline embutido (`catalog/eol_baseline.json`). |
+| `--eol-policy` | String | `""` | Caminho para o arquivo JSON de política tecnológica e versões corporativas homologadas (padrão: `catalog/tech_policy.json`). |
 | `--no-diagram-images` | Flag | `False` | Desabilita a renderização de imagens para os diagramas de arquitetura, preservando a sintaxe textual Mermaid em modo estritamente offline. |
 
 ---
@@ -340,6 +343,13 @@ Processa sequencialmente todas as contas presentes no diretório raiz de contas 
 python -m src.main --accounts-dir "./contas" --vulnerabilities-file "C:\caminho\externo\pla-vulnerabilidades.xlsx" --no-diagram-images
 ```
 
+#### Exemplo 8: Auditoria de Defasagem Tecnológica (EOL) em Modo Offline com Política Customizada
+Executa a auditoria de versões e EOL sem chamadas HTTP externas, aplicando uma política corporativa de versões aprovadas:
+
+```bash
+python -m src.main --input-dir "./contas/multicanais-dev" --offline-eol --eol-policy "./catalog/tech_policy.json" --no-diagram-images
+```
+
 ---
 
 ### Formato dos Arquivos de Entrada
@@ -369,11 +379,13 @@ Após a execução, o pipeline entrega os seguintes artefatos estruturados na hi
 | `spreadsheets/<conta>/inventario_<conta>.xlsx` | Planilha Excel | Engenharia & Operações | Pasta de trabalho interativa com formatação visual, filtros automáticos e abas estruturadas:<br>• **Resumo Executivo** (Métricas consolidadas de inventário e governança)<br>• **Plano de Ação FinOps** (Aba prioritária inserida como aba 2 logo após o Resumo Executivo com a lista compilada de recursos para otimização e descarte, ordenada por economia mensal USD/mês, cards de KPI no topo e colunas editáveis para governança de squad)<br>• **Topologia & Arquitetura** (Mapeamento de componentes por camada funcional, squads, owners, criticidade e relações upstream/downstream)<br>• **Aplicações Mapeadas** (Agrupamento por aplicação)<br>• **Inventário Completo** (Todos os recursos com colunas editáveis: *Decisão do Time*, *Responsável*, *Observações*)<br>• **Governança e Segurança** (Isolamento de Control Tower, Prisma, etc.)<br>• **Oportunidades FinOps** (Itens sinalizados para auditoria) |
 | `spreadsheets/<conta>/plano_acao_finops_<conta>.xlsx` | Planilha Excel | FinOps, Gestão & Squads | Planilha Executiva e Operacional de Plano de Ação FinOps com lista compilada de recursos (órfãos + oportunidades), ordenados por maior economia mensal (USD/mês), KPIs executivos no cabeçalho e colunas editáveis para governança da squad (*Decisão do Time*, *Responsável Técnico / Squad*, *Status da Ação*, *Observações & Justificativas*). |
 | `spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx` | Planilha Excel | Segurança da Informação, SecOps & Liderança Técnica | Planilha dedicada de Auditoria de Vulnerabilidades PLA composta por 3 abas:<br>• **Dashboard Executivo** (Cards de KPIs, distribuição percentual por Severidade GV, status de correlação no inventário, Top 10 vulnerabilidades e Top serviços AWS)<br>• **Correlação Inventário AWS** (Visão consolidada por ativo único com 18 colunas, severidade máxima, ativos expostos e responsáveis técnicos)<br>• **Vulnerabilidades Detalhadas** (Todas as ocorrências individuais da conta preservando as 52 colunas oficiais do PLA enriquecidas com 5 colunas analíticas no início da tabela). |
+| `spreadsheets/<conta>/relatorio_modernizacao_<conta>.xlsx` | Planilha Excel | Arquitetura, Engenharia, SRE & Liderança Técnica | Planilha de Auditoria de Defasagem Tecnológica (EOL) e Modernização composta por 4 abas:<br>• **Resumo Executivo** (Cards de KPIs e distribuição por status EOL)<br>• **Componentes e Versões** (Matriz consolidada com versão atual, data EOL, alvo recomendado LTS/Política, versão estável posterior, caminho de upgrade e sobreposição com recursos órfãos)<br>• **Pacotes SO (PLA)** (Agrupamento de pacotes vulneráveis do sistema operacional detectados via PLA)<br>• **Investigação Manual** (Ativos sensíveis sem versão inferida associados a playbooks `PLAY-MOD-*`). |
 | `markdowns/<conta>/relatorio_<conta>.md` | Markdown | Liderança Técnica & Arquitetura | Relatório técnico com sumário executivo, tabela de topologia por aplicação, distribuição geográfica de recursos e catálogo de cargas de computação. |
 | `markdowns/<conta>/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
 | `markdowns/<conta>/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
 | `markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | Arquitetura, Liderança Técnica & Squads | Relatório executivo e técnico de arquitetura com scorecard de cobertura de governança, matriz consolidada de squads/owners/criticidade, diagramas visuais Mermaid (`flowchart LR`) por aplicação e matriz de dependências upstream/downstream. |
-| `docs/<conta>/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 4 relatórios executivos e técnicos salvos na subpasta `output/docs/<conta>/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos e Topologia de Arquitetura), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
+| `markdowns/<conta>/relatorio_modernizacao_<conta>.md` | Markdown | Arquitetura, Engenharia & Gestão | Relatório consultivo de defasagem tecnológica (EOL) e caminhos de modernização, incluindo status da coleta EOL, divergências entre fontes, matriz de componentes, pacotes SO (PLA), ativos pendentes de investigação e playbooks de coleta AWS CLI. |
+| `docs/<conta>/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 5 relatórios executivos e técnicos salvos na subpasta `output/docs/<conta>/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos, Topologia de Arquitetura e Modernização/EOL), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
 | `diagrams/<conta>/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | Arquitetura, Wikis & Diretoria | Imagens em PNG de alta resolução dos fluxos e topologias de arquitetura por aplicação, prontas para inclusão em apresentações executivas (PowerPoint), documentações corporativas (Confluence/Notion) ou anexos em chamados técnicos. |
 
 ---
@@ -1001,6 +1013,39 @@ Listagem analítica completa preservando a integridade das **52 colunas oficiais
 - **Proteção no `.gitignore` e Armazenamento Externo:** O arquivo `.gitignore` ignora apenas `contas/*` e `output/` (além de `.superpowers/`, `.worktrees/`, `__pycache__/`, `*.pyc` e `.pytest_cache/`) — arquivos `.xlsx` ou subpastas arbitrárias dentro do repositório **não** são ignorados automaticamente. Por isso, mantenha os arquivos reais de vulnerabilidades PLA (`.xlsx`) sempre **fora do diretório do repositório** (por exemplo, em `C:\caminho\externo\pla-vulnerabilidades.xlsx`) e aponte para eles via `--vulnerabilities-file`.
 - **Testes com Dados Sintéticos:** Todas as suites de testes automatizados utilizam fixtures sintéticas geradas em tempo de execução via `create_synthetic_pla_xlsx` no módulo `tests/fixtures/pla_synthetic.py` (consumido por `tests/test_vulnerability_models.py`, `tests/test_vulnerability_analyzer.py`, `tests/test_vulnerability_excel.py` e `tests/test_e2e.py`), sem dependência de dados reais.
 - **Resiliência a Bloqueios de Arquivo (`PermissionError`):** Caso o operador tente executar o pipeline enquanto a planilha Excel de destino estiver aberta no Microsoft Excel, a ferramenta intercepta o erro graciosamente e instrui o usuário a fechar o arquivo antes de reiniciar, sem corromper os dados.
+
+---
+
+## Auditoria de Defasagem Tecnológica (EOL) e Modernização
+
+Exportações padrão do AWS Tag Editor (`*.csv`) raramente incluem metadados de versão de engine, runtime ou sistema operacional. Para identificar riscos de fim de suporte (*End-of-Life* / EOL), custos ocultos de *AWS Extended Support* e oportunidades de atualização tecnológica sem quebrar o modelo **offline-first**, o pipeline integra um motor completo de análise de defasagem e modernização (`src/eol_catalog.py`, `src/version_extractors.py`, `src/modernization_analyzer.py`).
+
+### 1. Fontes de Sinais de Versão e Convenção da Pasta `snapshots/`
+
+O extrator (`src/version_extractors.py`) consolida sinais de versão a partir de múltiplas fontes, por ordem de riqueza:
+
+1. **Snapshots JSON Locais (`contas/<conta>/snapshots/`):** Caso exista uma subpasta `snapshots/` dentro do diretório de entrada da conta (`--input-dir`), todos os arquivos `*.json` são lidos automaticamente (suportando respostas nativas de `aws rds describe-db-instances`, `aws rds describe-db-clusters`, `aws lambda list-functions`, `aws elasticache describe-cache-clusters`, `aws memorydb describe-clusters`, `aws eks describe-cluster`, `aws ec2 describe-instances`, `aws ssm describe-instance-information`, `aws opensearch describe-domain`, além de `snapshots/os_inventory.json`).
+2. **Planilha de Vulnerabilidades PLA (`--vulnerabilities-file`):** Extrai sistema operacional de servidores (`Sistema Operacional`) e versões de runtimes/middlewares críticos (`OpenSSL`, `Python`, `Node.js`, `Java`, `.NET`, `PHP`, `NGINX`, `PostgreSQL`, `MySQL`, `Redis`), além de agrupar pacotes específicos de SO na aba `Pacotes SO (PLA)`.
+3. **Colunas/Tags dos CSVs de Inventário:** Aproveita atributos ou tags opcionais como `EngineVersion`, `Runtime`, `PlatformVersion`, `os` e `ami_name` quando presentes.
+4. **Ativos Pendentes de Investigação Manual:** Serviços sensíveis a versão (`rds:db`, `rds:cluster`, `lambda:function`, `ec2:instance`, `elasticache:cluster`, `memorydb:cluster`, `eks:cluster`, `opensearch:domain`, `ecs:cluster`) sem versão inferida em nenhuma fonte são listados com o playbook de coleta correspondente (`PLAY-MOD-*`).
+
+### 2. Catálogo EOL Híbrido, Reconciliação e Modo Offline (`--offline-eol`)
+
+- **Coleta Online + Reconciliação:** Por padrão, `load_eol_catalog` consulta a API pública `endoflife.date` (fonte primária) e páginas oficiais de ciclo de vida do `AWS Docs` (fonte secundária para RDS, Lambda e EKS), reconciliando datas de EOL e registrando eventuais divergências no relatório. Os dados atualizados são persistidos em `catalog/eol_cache.json`.
+- **Fallback Gracioso:** Em caso de indisponibilidade de rede, timeout ou erro HTTP, o pipeline aciona circuit-breaker, registra avisos (`[WARNING]`) no relatório e recai automaticamente para `catalog/eol_cache.json` e para o baseline versionado `catalog/eol_baseline.json`.
+- **Flag `--offline-eol`:** Ignora totalmente requisições HTTP externas, utilizando exclusivamente o cache local e `catalog/eol_baseline.json` (ideal para ambientes isolados ou pipelines CI/CD).
+
+### 3. Política Corporativa (`--eol-policy`) e Critério Consultivo de Recomendação
+
+- **Alvo Recomendado (LTS / Política):** Por padrão, o analisador recomenda ciclos **LTS / Standard Support** ativos ou a versão homologada definida em `catalog/tech_policy.json` (customizável via `--eol-policy <caminho.json>`).
+- **Visibilidade da Versão Estável Posterior:** Quando existe uma versão estável mais recente além do alvo recomendado (ex.: PostgreSQL `17` quando o alvo recomendado é `16`), o relatório exibe ambas explicitamente (`Versão Recomendada (Alvo)` e `Versão Estável Posterior`) com nota consultiva.
+- **Cruzamento com Recursos Órfãos:** Componentes cuja versão está defasada e que simultaneamente constam como candidatos a órfãos são sinalizados para priorização de descomissionamento antes de qualquer esforço de upgrade.
+
+### 4. Entregáveis Gerados de Modernização
+
+- `output/markdowns/<conta>/relatorio_modernizacao_<conta>.md`: Relatório consultivo em Markdown com resumo executivo, avisos de fallback, matriz de componentes e caminhos de atualização, divergências entre fontes, pacotes SO (PLA), pendências manuais e playbooks `PLAY-MOD-*` copiáveis em AWS CLI.
+- `output/docs/<conta>/relatorio_modernizacao_<conta>.docx`: Versão corporativa formatada em Word (.docx).
+- `output/spreadsheets/<conta>/relatorio_modernizacao_<conta>.xlsx`: Workbook Excel estilizado com 4 abas: **Resumo Executivo**, **Componentes e Versões**, **Pacotes SO (PLA)** e **Investigação Manual**.
 
 ---
 

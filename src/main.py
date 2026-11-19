@@ -17,9 +17,15 @@ from src.exporters.orphan_report import export_orphan_report_markdown
 from src.exporters.topology_report import export_topology_report_markdown
 from src.exporters.docx_report import convert_markdown_to_docx
 from src.exporters.vulnerability_excel import generate_vulnerability_workbook
+from src.exporters.modernization_report import export_modernization_report_markdown
+from src.exporters.modernization_excel import generate_modernization_workbook
 from src.models import InventoryReportData
 from src.account_resolver import resolve_account_info
 from src.finops_action_plan import build_finops_action_plan
+from src.eol_catalog import load_eol_catalog
+from src.modernization_analyzer import analyze_modernization
+from src.modernization_models import EolCatalog
+from src.version_extractors import extract_version_signals
 from src.vulnerability_analyzer import (
     correlate_account_vulnerabilities,
     filter_vulnerabilities_for_account,
@@ -49,7 +55,10 @@ def run_pipeline(
     no_diagram_images: bool = False,
     vulnerabilities_file: str = "",
     preloaded_pla: Optional[Tuple[List[str], List[VulnerabilityRecord]]] = None,
-) -> Tuple[str, str, str, str, str, str, Optional[str]]:
+    offline_eol: bool = False,
+    eol_policy: str = "",
+    preloaded_eol_catalog: Optional[EolCatalog] = None,
+) -> Tuple[str, str, str, str, str, str, Optional[str], str, str]:
     print(f"[*] Lendo e desduplicando CSVs em: {input_dir}")
     resources = load_and_deduplicate_csvs(input_dir)
     print(f"[+] Total de recursos canônicos consolidados: {len(resources)}")
@@ -135,13 +144,14 @@ def run_pipeline(
     print(f"[+] Plano de Ação FinOps compilado: {len(action_plan)} recursos identificados com potencial de otimização/descarte")
 
     vuln_excel_file: Optional[str] = None
+    vuln_report_obj = None
     if preloaded_pla is not None or vulnerabilities_file:
         pla_headers, pla_records = (
             preloaded_pla if preloaded_pla is not None else load_pla_xlsx(vulnerabilities_file)
         )
         account_vulns = filter_vulnerabilities_for_account(pla_records, account_info)
         print(f"[*] Correlacionando vulnerabilidades PLA ({len(account_vulns)} registros para {account_info.display_title})...")
-        vuln_report = correlate_account_vulnerabilities(
+        vuln_report_obj = correlate_account_vulnerabilities(
             account_info,
             resources,
             account_vulns,
@@ -149,8 +159,32 @@ def run_pipeline(
             orphan_analysis=orphan_analysis,
         )
         vuln_excel_file = str(spreadsheets_dir / f"relatorio_vulnerabilidades_{clean_account_name}.xlsx")
-        generate_vulnerability_workbook(vuln_report, vuln_excel_file)
+        generate_vulnerability_workbook(vuln_report_obj, vuln_excel_file)
         print(f"[OK] Planilha de vulnerabilidades PLA gerada: {vuln_excel_file}")
+
+    # 9. Auditoria de Defasagem Tecnológica (EOL) e Modernização
+    print("[*] Analisando defasagem tecnológica (EOL) e oportunidades de modernização...")
+    eol_catalog = preloaded_eol_catalog or load_eol_catalog(offline=offline_eol, policy_path=eol_policy)
+    version_extraction = extract_version_signals(
+        input_dir=input_dir,
+        resources=resources,
+        vuln_report=vuln_report_obj,
+        orphan_analysis=orphan_analysis,
+        policy=eol_catalog.policy,
+    )
+    modernization_analysis = analyze_modernization(
+        report_data=report_data,
+        extraction=version_extraction,
+        catalog=eol_catalog,
+        orphan_analysis=orphan_analysis,
+    )
+    modernization_md_path = str(markdowns_dir / f"relatorio_modernizacao_{clean_account_name}.md")
+    modernization_excel_file = str(spreadsheets_dir / f"relatorio_modernizacao_{clean_account_name}.xlsx")
+    modernization_docx = str(docs_dir / f"relatorio_modernizacao_{clean_account_name}.docx")
+    export_modernization_report_markdown(modernization_analysis, modernization_md_path)
+    print(f"[OK] Relatório executivo de modernização e EOL gerado: {modernization_md_path}")
+    generate_modernization_workbook(modernization_analysis, modernization_excel_file)
+    print(f"[OK] Planilha de modernização e EOL gerada: {modernization_excel_file}")
 
     print(f"[*] Gerando pasta de trabalho Excel: {excel_file}")
     generate_excel_workbook(report_data, excel_file, topology_analysis=topology_analysis, action_plan=action_plan)
@@ -194,10 +228,26 @@ def run_pipeline(
         diagrams_dir=str(diagrams_dir),
         allow_web_diagrams=not no_diagram_images
     )
+    convert_markdown_to_docx(
+        modernization_md_path,
+        modernization_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images,
+    )
     print(f"[OK] Documentos Word (.docx) gerados com sucesso na pasta: {docs_dir}")
 
     print("[✓] Processamento concluído com sucesso!")
-    return excel_file, md_file, finops_opp_md_path, orphan_md_path, topology_md_path, action_plan_excel_file, vuln_excel_file
+    return (
+        excel_file,
+        md_file,
+        finops_opp_md_path,
+        orphan_md_path,
+        topology_md_path,
+        action_plan_excel_file,
+        vuln_excel_file,
+        modernization_md_path,
+        modernization_excel_file,
+    )
 
 
 def main():
@@ -209,6 +259,17 @@ def main():
     parser.add_argument("--catalog", default="", help="Caminho para arquivo de catálogo de aplicações (applications.json)")
     parser.add_argument("--vulnerabilities-file", default="", help="Caminho para planilha XLSX de vulnerabilidades PLA")
     parser.add_argument(
+        "--offline-eol",
+        action="store_true",
+        default=False,
+        help="Executa análise de EOL em modo estritamente offline (usa apenas cache local e baseline)"
+    )
+    parser.add_argument(
+        "--eol-policy",
+        default="",
+        help="Caminho para arquivo JSON de política de tecnologia e versões homologadas (tech_policy.json)"
+    )
+    parser.add_argument(
         "--no-diagram-images",
         action="store_true",
         default=False,
@@ -218,6 +279,7 @@ def main():
 
     try:
         preloaded_pla = load_pla_xlsx(args.vulnerabilities_file) if args.vulnerabilities_file else None
+        eol_catalog = load_eol_catalog(offline=args.offline_eol, policy_path=args.eol_policy)
         if args.accounts_dir:
             for account_dir in discover_account_dirs(args.accounts_dir):
                 run_pipeline(
@@ -228,6 +290,9 @@ def main():
                     no_diagram_images=args.no_diagram_images,
                     vulnerabilities_file=args.vulnerabilities_file,
                     preloaded_pla=preloaded_pla,
+                    offline_eol=args.offline_eol,
+                    eol_policy=args.eol_policy,
+                    preloaded_eol_catalog=eol_catalog,
                 )
         else:
             run_pipeline(
@@ -238,6 +303,9 @@ def main():
                 no_diagram_images=args.no_diagram_images,
                 vulnerabilities_file=args.vulnerabilities_file,
                 preloaded_pla=preloaded_pla,
+                offline_eol=args.offline_eol,
+                eol_policy=args.eol_policy,
+                preloaded_eol_catalog=eol_catalog,
             )
     except PermissionError as pe:
         print(f"\n[!] Erro de Permissão: {pe}\n", file=sys.stderr)
