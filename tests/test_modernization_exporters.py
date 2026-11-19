@@ -1,5 +1,7 @@
 from pathlib import Path
+import openpyxl
 from src.exporters.docx_report import convert_markdown_to_docx
+from src.exporters.modernization_excel import generate_modernization_workbook
 from src.exporters.modernization_report import export_modernization_report_markdown
 from src.modernization_models import (
     STATUS_EOL,
@@ -9,6 +11,7 @@ from src.modernization_models import (
     ModernizationAnalysisResult,
     ModernizationFinding,
     ModernizationPlaybookGuide,
+    OsPackageFinding,
 )
 
 
@@ -137,3 +140,45 @@ def test_export_modernization_markdown_empty_sections_and_orphan_tags(tmp_path: 
     assert "Nenhum componente com versão identificada automaticamente" in content
     assert "Todos os serviços sensíveis a versão possuíam metadados" in content
     assert "# Inspeção dentro do SO" not in content
+
+
+def test_generate_modernization_workbook_sheets_and_content(tmp_path: Path):
+    xlsx_path = tmp_path / "relatorio_modernizacao_multicanais-dev.xlsx"
+    analysis = _sample_analysis()
+    analysis.os_package_findings = [
+        OsPackageFinding(
+            asset_key="i-0123",
+            asset_display_name="web-01",
+            operating_system="Ubuntu 20.04.6 LTS",
+            package_name="libcurl4",
+            detected_version="7.68.0",
+            cve_count=2,
+            cves=["CVE-2024-0001", "CVE-2024-0002"],
+            max_severity="Alta",
+            pla_solution="apt-get upgrade libcurl4",
+        )
+    ]
+
+    generate_modernization_workbook(analysis, str(xlsx_path))
+    assert xlsx_path.is_file()
+
+    wb = openpyxl.load_workbook(xlsx_path)
+    assert wb.sheetnames == [
+        "Resumo Executivo",
+        "Componentes e Versões",
+        "Investigação Manual",
+        "Pacotes SO (PLA)",
+    ]
+
+    comp_ws = wb["Componentes e Versões"]
+    headers = [comp_ws.cell(row=1, column=c).value for c in range(1, 14)]
+    assert "Versão Recomendada (Alvo)" in headers
+    assert "Versão Estável Posterior" in headers
+    assert comp_ws.cell(row=2, column=1).value == "canaisdb-02"
+
+    man_ws = wb["Investigação Manual"]
+    assert man_ws.cell(row=2, column=1).value == "i-0123"
+    assert man_ws.cell(row=2, column=6).value == "PLAY-MOD-EC2-SSM"
+
+    pkg_ws = wb["Pacotes SO (PLA)"]
+    assert pkg_ws.cell(row=2, column=4).value == "libcurl4"
