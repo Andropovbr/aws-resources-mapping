@@ -683,3 +683,35 @@ def test_malformed_non_dict_snapshot_list_items_skipped_cleanly(tmp_path: Path):
     assert extracted.signals[0].resource_identifier == "valid-db"
     assert extracted.signals[0].product_id == "amazon-rds-postgresql"
     assert extracted.signals[0].current_version == "16.3"
+
+
+def test_snapshot_target_accounts_strips_whitespace(tmp_path: Path):
+    snap_dir = tmp_path / "snapshots"
+    snap_dir.mkdir()
+    (snap_dir / "rds.json").write_text(
+        json.dumps({
+            "DBInstances": [
+                {
+                    "DBInstanceIdentifier": "db-trimmed",
+                    "DBInstanceArn": "arn:aws:rds:us-east-1:111111111111:db:db-trimmed",
+                    "Engine": "postgres",
+                    "EngineVersion": "16.3",
+                }
+            ]
+        }),
+        encoding="utf-8",
+    )
+    resources = [
+        ResourceRecord(
+            identifier="db-trimmed",
+            arn="arn:aws:rds:us-east-1:111111111111:db:db-trimmed",
+            resource_type="rds:db",
+            region="us-east-1",
+            aws_account=" 111111111111 ",
+            service="rds",
+        )
+    ]
+
+    extracted = extract_version_signals(str(tmp_path), resources)
+    assert len(extracted.signals) == 1
+    assert extracted.signals[0].resource_identifier == "db-trimmed"

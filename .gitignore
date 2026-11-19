@@ -5,3 +5,4 @@ __pycache__/
 .worktrees/
 output/
 contas/*
+catalog/eol_cache.json

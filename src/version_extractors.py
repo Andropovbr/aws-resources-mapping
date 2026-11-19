@@ -542,7 +542,7 @@ def extract_version_signals(
     """Extract version signals from AWS CLI snapshots, PLA vulnerability records, and CSV gaps."""
     lookup = _build_resource_lookup(resources)
     target_accounts: Set[str] = {
-        r.aws_account for r in resources if r.aws_account and r.aws_account != "-"
+        r.aws_account.strip() for r in resources if r.aws_account and r.aws_account.strip() not in ("", "-")
     }
     orphan_status_map: Dict[str, str] = {}
     if orphan_analysis:
