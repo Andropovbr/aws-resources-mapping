@@ -49,17 +49,52 @@ SENSITIVE_RESOURCE_PLAYBOOK: Dict[str, Tuple[str, str]] = {
     "ecs:cluster": ("PLAY-MOD-OS-INTERNO", "Cluster ECS sem versão de plataforma/imagens no CSV"),
 }
 
-_CORE_PACKAGE_PATTERNS: List[Tuple[str, re.Pattern]] = [
-    ("openssl", re.compile(r"\bopenssl\b", re.IGNORECASE)),
-    ("python", re.compile(r"\bpython3?(?:\.\d+)?\b", re.IGNORECASE)),
-    ("nodejs", re.compile(r"\bnode(?:\.?js)?\b", re.IGNORECASE)),
+_ARN_ACCOUNT_RE = re.compile(r"arn:aws[^:]*:[^:]+:[^:]*:(\d{12}):")
+_ACCOUNT_ID_RE = re.compile(r"^\d{12}$")
+_CVE_TOKEN_RE = re.compile(r"\bCVE-\d{4}-\d+\b", re.IGNORECASE)
+
+_CORE_PACKAGE_EXACT_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ("openssl", re.compile(r"^openssl(?:\d+(?:\.\d+)*)?$", re.IGNORECASE)),
+    ("python", re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:-(?:minimal|full))?$", re.IGNORECASE)),
+    ("nodejs", re.compile(r"^node(?:\.?js)?(?:\d+)?$", re.IGNORECASE)),
+    (
+        "java",
+        re.compile(
+            r"^(?:openjdk(?:-\d+(?:-(?:jdk|jre)(?:-headless)?)?)?|java(?:-\d+(?:\.\d+)*-openjdk(?:-headless)?)?|jdk(?:-\d+)?|jre(?:-\d+)?)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "dotnet",
+        re.compile(
+            r"^(?:dotnet|\.net)(?:-(?:runtime|sdk|aspnetcore-runtime|host)(?:-\d+(?:\.\d+)*)?)?$",
+            re.IGNORECASE,
+        ),
+    ),
+    ("php", re.compile(r"^php(?:\d+(?:\.\d+)*)?(?:-(?:cli|fpm|cgi|common))?$", re.IGNORECASE)),
+    ("nginx", re.compile(r"^nginx(?:-(?:core|full|light|extras))?$", re.IGNORECASE)),
+    (
+        "postgresql",
+        re.compile(r"^postgres(?:ql)?(?:-?\d+(?:\.\d+)?)?(?:-(?:server|client|contrib))?$", re.IGNORECASE),
+    ),
+    (
+        "mysql",
+        re.compile(r"^mysql(?:\d+)?(?:-(?:community-)?(?:server|client))?(?:-\d+(?:\.\d+)?)?$", re.IGNORECASE),
+    ),
+    ("redis", re.compile(r"^redis(?:\d+)?(?:-(?:server|tools))?$", re.IGNORECASE)),
+]
+
+_CORE_VULN_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ("openssl", re.compile(r"\bopenssl\b(?![-_][a-z])", re.IGNORECASE)),
+    ("python", re.compile(r"\bpython3?(?:\.\d+)?\b(?![-_](?!minimal\b|full\b)[a-z])", re.IGNORECASE)),
+    ("nodejs", re.compile(r"\bnode(?:\.?js)?\b(?![-_][a-z])", re.IGNORECASE)),
     ("java", re.compile(r"\b(?:openjdk|java|jdk|jre)\b", re.IGNORECASE)),
     ("dotnet", re.compile(r"\b(?:dotnet|\.net)\b", re.IGNORECASE)),
-    ("php", re.compile(r"\bphp\d*(?:\.\d+)?\b", re.IGNORECASE)),
-    ("nginx", re.compile(r"\bnginx\b", re.IGNORECASE)),
-    ("postgresql", re.compile(r"\bpostgres(?:ql)?\b", re.IGNORECASE)),
-    ("mysql", re.compile(r"\bmysql\b", re.IGNORECASE)),
-    ("redis", re.compile(r"\bredis\b", re.IGNORECASE)),
+    ("php", re.compile(r"\bphp\d*(?:\.\d+)?\b(?![-_](?!cli\b|fpm\b|cgi\b|common\b)[a-z])", re.IGNORECASE)),
+    ("nginx", re.compile(r"\bnginx\b(?![-_](?!core\b|full\b|light\b|extras\b)[a-z])", re.IGNORECASE)),
+    ("postgresql", re.compile(r"\bpostgres(?:ql)?\b(?![-_](?!server\b|client\b|contrib\b)[a-z])", re.IGNORECASE)),
+    ("mysql", re.compile(r"\bmysql\b(?![-_](?!server\b|client\b|community\b)[a-z])", re.IGNORECASE)),
+    ("redis", re.compile(r"\bredis\b(?![-_](?!server\b|tools\b)[a-z])", re.IGNORECASE)),
 ]
 
 
@@ -104,9 +139,15 @@ def normalize_os_string(
     return None
 
 
-def _extract_version_number(text: str) -> str:
-    m = re.search(r"(\d+(?:\.\d+)+[a-z]?|\d+)", text or "", re.IGNORECASE)
-    return m.group(1) if m else ""
+def _extract_version_number(text: str, prefer_dotted_only: bool = False) -> str:
+    cleaned = _CVE_TOKEN_RE.sub(" ", text or "")
+    m_dotted = re.search(r"(\d+(?:\.\d+)+[a-z]?)", cleaned, re.IGNORECASE)
+    if m_dotted:
+        return m_dotted.group(1)
+    if prefer_dotted_only:
+        return ""
+    m_single = re.search(r"(\d+)", cleaned)
+    return m_single.group(1) if m_single else ""
 
 
 def _detect_core_software_from_pla(
@@ -115,16 +156,32 @@ def _detect_core_software_from_pla(
     vuln_name: str,
     evidence: str,
 ) -> Optional[Tuple[str, str]]:
-    haystack = " ".join(p for p in (pkg, vuln_name) if p and p != "-")
-    for product_id, pat in _CORE_PACKAGE_PATTERNS:
-        if pat.search(haystack):
-            ver = (
-                _extract_version_number(app_ver)
-                or _extract_version_number(vuln_name)
-                or _extract_version_number(evidence)
-            )
-            if ver:
-                return (product_id, ver)
+    pkg_clean = (pkg or "").strip()
+    matched_product: Optional[str] = None
+
+    if pkg_clean and pkg_clean != "-":
+        # Classify strictly by package name so hyphenated OS subpackages
+        # (e.g. python3-urllib3, php8.1-curl, nodejs-undici) go to OsPackageFinding.
+        for product_id, pat in _CORE_PACKAGE_EXACT_PATTERNS:
+            if pat.search(pkg_clean):
+                matched_product = product_id
+                break
+    elif vuln_name and vuln_name != "-":
+        for product_id, pat in _CORE_VULN_PATTERNS:
+            if pat.search(vuln_name):
+                matched_product = product_id
+                break
+
+    if not matched_product:
+        return None
+
+    ver = (
+        _extract_version_number(app_ver)
+        or _extract_version_number(vuln_name, prefer_dotted_only=True)
+        or _extract_version_number(evidence, prefer_dotted_only=True)
+    )
+    if ver:
+        return (matched_product, ver)
     return None
 
 
@@ -147,6 +204,21 @@ def _match_resource(lookup: Dict[str, ResourceRecord], *keys: str) -> Optional[R
         if key and key != "-" and key.lower() in lookup:
             return lookup[key.lower()]
     return None
+
+
+def _is_allowed_snapshot_account(
+    arn: str,
+    target_accounts: Set[str],
+    owner_id: str = "",
+) -> bool:
+    if not target_accounts:
+        return True
+    if owner_id and _ACCOUNT_ID_RE.match(owner_id.strip()) and owner_id.strip() not in target_accounts:
+        return False
+    m = _ARN_ACCOUNT_RE.search(arn or "")
+    if m and m.group(1) not in target_accounts:
+        return False
+    return True
 
 
 def _discover_snapshot_files(input_dir: str) -> List[Path]:
@@ -202,10 +274,49 @@ def _make_snapshot_signal(
     )
 
 
+def _extract_ec2_reservation_os(
+    inst: Dict[str, object],
+    policy: Optional[TechPolicyConfig],
+) -> Optional[Tuple[str, str, str]]:
+    candidates: List[str] = []
+    for key in ("PlatformDetails", "Platform"):
+        val = str(inst.get(key) or "").strip()
+        if val:
+            candidates.append(val)
+
+    tags = inst.get("Tags")
+    if isinstance(tags, list):
+        for tag in tags:
+            if not isinstance(tag, dict):
+                continue
+            tkey = str(tag.get("Key") or "").strip().lower()
+            tval = str(tag.get("Value") or "").strip()
+            if tkey in {"os", "operating_system", "operatingsystem", "sistema operacional", "platform"} and tval:
+                candidates.append(tval)
+
+    for raw_os in candidates:
+        norm = normalize_os_string(raw_os, policy)
+        if norm:
+            return (norm[0], norm[1], raw_os)
+    return None
+
+
+def _extract_ec2_instance_name(inst: Dict[str, object], fallback: str) -> str:
+    tags = inst.get("Tags")
+    if isinstance(tags, list):
+        for tag in tags:
+            if isinstance(tag, dict) and str(tag.get("Key") or "") == "Name":
+                val = str(tag.get("Value") or "").strip()
+                if val:
+                    return val
+    return fallback
+
+
 def _parse_snapshot_file(
     file_path: Path,
     lookup: Dict[str, ResourceRecord],
     policy: Optional[TechPolicyConfig],
+    target_accounts: Optional[Set[str]] = None,
 ) -> List[ExtractedVersionSignal]:
     try:
         data = json.loads(file_path.read_text(encoding="utf-8"))
@@ -214,6 +325,7 @@ def _parse_snapshot_file(
     if not isinstance(data, dict):
         return []
 
+    accounts = target_accounts or set()
     signals: List[ExtractedVersionSignal] = []
     aws_source = f"Snapshot AWS ({file_path.name})"
 
@@ -221,6 +333,8 @@ def _parse_snapshot_file(
         for db in data["DBInstances"]:
             ident = str(db.get("DBInstanceIdentifier") or "-")
             arn = str(db.get("DBInstanceArn") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             engine = str(db.get("Engine") or "")
             ver = str(db.get("EngineVersion") or "")
             if not ver:
@@ -238,6 +352,8 @@ def _parse_snapshot_file(
         for fn in data["Functions"]:
             name = str(fn.get("FunctionName") or "-")
             arn = str(fn.get("FunctionArn") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             runtime = str(fn.get("Runtime") or "")
             if not runtime:
                 continue
@@ -253,6 +369,8 @@ def _parse_snapshot_file(
         for cc in data["CacheClusters"]:
             ident = str(cc.get("CacheClusterId") or "-")
             arn = str(cc.get("ARN") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             engine = str(cc.get("Engine") or "redis").lower()
             ver = str(cc.get("EngineVersion") or "")
             if not ver:
@@ -270,6 +388,8 @@ def _parse_snapshot_file(
         for cl in data["Clusters"]:
             ident = str(cl.get("Name") or "-")
             arn = str(cl.get("ARN") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             ver = str(cl.get("EngineVersion") or "")
             if not ver:
                 continue
@@ -286,7 +406,7 @@ def _parse_snapshot_file(
         name = str(cl.get("name") or "-")
         arn = str(cl.get("arn") or "-")
         ver = str(cl.get("version") or "")
-        if ver:
+        if ver and _is_allowed_snapshot_account(arn, accounts):
             res = _match_resource(lookup, arn, name)
             signals.append(
                 _make_snapshot_signal(
@@ -298,6 +418,9 @@ def _parse_snapshot_file(
     if isinstance(data.get("InstanceInformationList"), list):
         for inst in data["InstanceInformationList"]:
             iid = str(inst.get("InstanceId") or "-")
+            arn = str(inst.get("ResourceArn") or inst.get("IamRole") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             pname = str(inst.get("PlatformName") or "")
             pver = str(inst.get("PlatformVersion") or "")
             raw_os = f"{pname} {pver}".strip()
@@ -313,10 +436,42 @@ def _parse_snapshot_file(
                 )
             )
 
+    if isinstance(data.get("Reservations"), list):
+        for resv in data["Reservations"]:
+            if not isinstance(resv, dict):
+                continue
+            owner_id = str(resv.get("OwnerId") or "")
+            if not _is_allowed_snapshot_account("-", accounts, owner_id=owner_id):
+                continue
+            instances = resv.get("Instances")
+            if not isinstance(instances, list):
+                continue
+            for inst in instances:
+                if not isinstance(inst, dict):
+                    continue
+                iid = str(inst.get("InstanceId") or "-")
+                arn = str(inst.get("InstanceArn") or "-")
+                if not _is_allowed_snapshot_account(arn, accounts, owner_id=owner_id):
+                    continue
+                os_match = _extract_ec2_reservation_os(inst, policy)
+                if not os_match:
+                    continue
+                pid, cycle, raw_os = os_match
+                res = _match_resource(lookup, arn, iid)
+                fallback_name = _extract_ec2_instance_name(inst, iid)
+                signals.append(
+                    _make_snapshot_signal(
+                        res, iid, arn, fallback_name, "ec2", "ec2:instance",
+                        "Sistema Operacional", pid, cycle, raw_os, aws_source,
+                    )
+                )
+
     if isinstance(data.get("DomainStatusList"), list):
         for dom in data["DomainStatusList"]:
             name = str(dom.get("DomainName") or "-")
             arn = str(dom.get("ARN") or "-")
+            if not _is_allowed_snapshot_account(arn, accounts):
+                continue
             ver = str(dom.get("EngineVersion") or "")
             if not ver:
                 continue
@@ -332,6 +487,39 @@ def _parse_snapshot_file(
     return signals
 
 
+def _record_pla_signal(
+    signals: List[ExtractedVersionSignal],
+    pla_signals_by_key: Dict[Tuple[str, str, str], ExtractedVersionSignal],
+    seen_cves_by_key: Dict[Tuple[str, str, str], Set[str]],
+    key: Tuple[str, str, str],
+    cve: str,
+    severity: str,
+    new_signal_kwargs: Dict[str, object],
+) -> None:
+    cve_clean = (cve or "").strip()
+    has_cve = bool(cve_clean and cve_clean != "-")
+
+    existing = pla_signals_by_key.get(key)
+    if existing is None:
+        cves: Set[str] = {cve_clean} if has_cve else set()
+        seen_cves_by_key[key] = cves
+        sig = ExtractedVersionSignal(
+            **new_signal_kwargs,
+            cve_count=len(cves),
+            max_severity=severity,
+        )
+        pla_signals_by_key[key] = sig
+        signals.append(sig)
+        return
+
+    cves = seen_cves_by_key.setdefault(key, set())
+    if has_cve and cve_clean not in cves:
+        cves.add(cve_clean)
+        existing.cve_count += 1
+    if severity_rank(severity) > severity_rank(existing.max_severity):
+        existing.max_severity = severity
+
+
 def extract_version_signals(
     input_dir: str,
     resources: List[ResourceRecord],
@@ -341,6 +529,9 @@ def extract_version_signals(
 ) -> VersionExtractionResult:
     """Extract version signals from AWS CLI snapshots, PLA vulnerability records, and CSV gaps."""
     lookup = _build_resource_lookup(resources)
+    target_accounts: Set[str] = {
+        r.aws_account for r in resources if r.aws_account and r.aws_account != "-"
+    }
     orphan_status_map: Dict[str, str] = {}
     if orphan_analysis:
         for cands in orphan_analysis.categories_breakdown.values():
@@ -352,7 +543,7 @@ def extract_version_signals(
     snapshots_detected: List[str] = []
 
     for snap_path in _discover_snapshot_files(input_dir):
-        snap_signals = _parse_snapshot_file(snap_path, lookup, policy)
+        snap_signals = _parse_snapshot_file(snap_path, lookup, policy, target_accounts=target_accounts)
         if snap_signals:
             snapshots_detected.append(snap_path.name)
             for sig in snap_signals:
@@ -360,9 +551,10 @@ def extract_version_signals(
                 covered_identifiers.add(sig.resource_identifier.lower())
 
     # PLA extraction
-    seen_signal_keys: Set[Tuple[str, str, str]] = {
-        (s.resource_identifier.lower(), s.product_id, s.current_version) for s in signals
+    pla_signals_by_key: Dict[Tuple[str, str, str], ExtractedVersionSignal] = {
+        (s.resource_identifier.lower(), s.product_id, s.current_version): s for s in signals
     }
+    seen_cves_by_key: Dict[Tuple[str, str, str], Set[str]] = {}
     pkg_groups: Dict[Tuple[str, str], OsPackageFinding] = {}
 
     if vuln_report:
@@ -379,34 +571,35 @@ def extract_version_signals(
             res_reg = cv.matched_region if cv.matched_region != "-" else "-"
             res_app = cv.matched_app if cv.matched_app != "-" else "Não Identificado"
             matched = cv.match_status == "Ativo no Inventário"
-            cve_inc = 1 if rec.cve != "-" else 0
 
             norm_os = normalize_os_string(rec.operating_system, policy)
             if norm_os:
                 pid, os_ver = norm_os
                 key = (res_id.lower(), pid, os_ver)
-                if key not in seen_signal_keys:
-                    seen_signal_keys.add(key)
-                    signals.append(
-                        ExtractedVersionSignal(
-                            resource_identifier=res_id,
-                            resource_arn=res_arn,
-                            resource_name=rec.asset_name,
-                            aws_service=res_svc,
-                            resource_type=res_type,
-                            region=res_reg,
-                            inferred_app=res_app,
-                            layer="Sistema Operacional",
-                            product_id=pid,
-                            product_display=PRODUCT_DISPLAY_NAMES.get(pid, pid),
-                            current_version=os_ver,
-                            raw_version_text=rec.operating_system,
-                            version_source="PLA (Sistema Operacional)",
-                            matched_to_inventory=matched,
-                            cve_count=cve_inc,
-                            max_severity=rec.severity_gv,
-                        )
-                    )
+                _record_pla_signal(
+                    signals,
+                    pla_signals_by_key,
+                    seen_cves_by_key,
+                    key,
+                    rec.cve,
+                    rec.severity_gv,
+                    {
+                        "resource_identifier": res_id,
+                        "resource_arn": res_arn,
+                        "resource_name": rec.asset_name,
+                        "aws_service": res_svc,
+                        "resource_type": res_type,
+                        "region": res_reg,
+                        "inferred_app": res_app,
+                        "layer": "Sistema Operacional",
+                        "product_id": pid,
+                        "product_display": PRODUCT_DISPLAY_NAMES.get(pid, pid),
+                        "current_version": os_ver,
+                        "raw_version_text": rec.operating_system,
+                        "version_source": "PLA (Sistema Operacional)",
+                        "matched_to_inventory": matched,
+                    },
+                )
                 covered_identifiers.add(res_id.lower())
 
             pkg = rec.raw_fields.get("Pacote", "").strip()
@@ -418,28 +611,30 @@ def extract_version_signals(
             if core_match:
                 pid, sw_ver = core_match
                 key = (res_id.lower(), pid, sw_ver)
-                if key not in seen_signal_keys:
-                    seen_signal_keys.add(key)
-                    signals.append(
-                        ExtractedVersionSignal(
-                            resource_identifier=res_id,
-                            resource_arn=res_arn,
-                            resource_name=rec.asset_name,
-                            aws_service=res_svc,
-                            resource_type=res_type,
-                            region=res_reg,
-                            inferred_app=res_app,
-                            layer="Runtime / Middleware",
-                            product_id=pid,
-                            product_display=PRODUCT_DISPLAY_NAMES.get(pid, pid),
-                            current_version=sw_ver,
-                            raw_version_text=f"{pkg or rec.vulnerability_name} {sw_ver}".strip(),
-                            version_source="PLA (Pacote / Aplicação)",
-                            matched_to_inventory=matched,
-                            cve_count=cve_inc,
-                            max_severity=rec.severity_gv,
-                        )
-                    )
+                _record_pla_signal(
+                    signals,
+                    pla_signals_by_key,
+                    seen_cves_by_key,
+                    key,
+                    rec.cve,
+                    rec.severity_gv,
+                    {
+                        "resource_identifier": res_id,
+                        "resource_arn": res_arn,
+                        "resource_name": rec.asset_name,
+                        "aws_service": res_svc,
+                        "resource_type": res_type,
+                        "region": res_reg,
+                        "inferred_app": res_app,
+                        "layer": "Runtime / Middleware",
+                        "product_id": pid,
+                        "product_display": PRODUCT_DISPLAY_NAMES.get(pid, pid),
+                        "current_version": sw_ver,
+                        "raw_version_text": f"{pkg or rec.vulnerability_name} {sw_ver}".strip(),
+                        "version_source": "PLA (Pacote / Aplicação)",
+                        "matched_to_inventory": matched,
+                    },
+                )
                 covered_identifiers.add(res_id.lower())
             elif pkg and pkg != "-":
                 gkey = (res_id.lower(), pkg.lower())
