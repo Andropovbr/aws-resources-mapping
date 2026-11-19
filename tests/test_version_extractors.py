@@ -646,3 +646,40 @@ def test_pla_avoids_subpackage_and_cve_year_misclassification(tmp_path: Path):
 
     pkg_names = {p.package_name for p in extracted.os_package_findings}
     assert {"python3-urllib3", "php8.1-curl", "nodejs-undici", "openssl"} == pkg_names
+
+
+def test_malformed_non_dict_snapshot_list_items_skipped_cleanly(tmp_path: Path):
+    snap_dir = tmp_path / "snapshots"
+    snap_dir.mkdir()
+    (snap_dir / "rds.json").write_text(
+        json.dumps({
+            "DBInstances": [
+                None,
+                "bad",
+                123,
+                {
+                    "DBInstanceIdentifier": "valid-db",
+                    "DBInstanceArn": "arn:aws:rds:us-east-1:111111111111:db:valid-db",
+                    "Engine": "postgres",
+                    "EngineVersion": "16.3",
+                },
+            ]
+        }),
+        encoding="utf-8",
+    )
+    resources = [
+        ResourceRecord(
+            identifier="valid-db",
+            arn="arn:aws:rds:us-east-1:111111111111:db:valid-db",
+            resource_type="rds:db",
+            region="us-east-1",
+            aws_account="111111111111",
+            service="rds",
+        )
+    ]
+
+    extracted = extract_version_signals(str(tmp_path), resources)
+    assert len(extracted.signals) == 1
+    assert extracted.signals[0].resource_identifier == "valid-db"
+    assert extracted.signals[0].product_id == "amazon-rds-postgresql"
+    assert extracted.signals[0].current_version == "16.3"

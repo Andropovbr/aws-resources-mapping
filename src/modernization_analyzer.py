@@ -127,6 +127,7 @@ def _build_upgrade_path(
     is_orphan: bool,
     orphan_status: str,
     newer_stable_version: Optional[str] = None,
+    current_cycle: Optional[str] = None,
 ) -> Tuple[str, str]:
     if is_orphan:
         target_suffix = f" para {rec_version}" if rec_version not in ("-", "N/A") else ""
@@ -142,8 +143,19 @@ def _build_upgrade_path(
         )
 
     if eol_status == STATUS_UP_TO_DATE:
-        note = "Recurso já está na versão LTS/Standard recomendada."
-        if newer_stable_version:
+        cur_cmp_ver = current_cycle or sig.current_version
+        is_above_rec = (
+            rec_version not in ("-", "N/A")
+            and _version_tuple(cur_cmp_ver) > _version_tuple(rec_version)
+        )
+        if is_above_rec:
+            note = (
+                f"Recurso operando em versão estável mais recente ({sig.current_version}), "
+                f"acima do alvo LTS padrão ({rec_version})."
+            )
+        else:
+            note = "Recurso já está na versão LTS/Standard recomendada."
+        if newer_stable_version and _version_tuple(newer_stable_version) > _version_tuple(cur_cmp_ver):
             note += f" Versão estável mais recente ({newer_stable_version}) disponível para avaliação futura."
         return (
             "Manter versão atual (em conformidade com o alvo recomendado)",
@@ -354,6 +366,7 @@ def analyze_modernization(
             is_orphan,
             ostatus,
             newer_stable_version=newer_stable,
+            current_cycle=cur_cycle.cycle if cur_cycle else None,
         )
         if cur_cycle and cur_cycle.extended_support_date and eol_status == STATUS_EOL:
             mod_notes += f" Extended Support AWS até {cur_cycle.extended_support_date} (custo adicional)."

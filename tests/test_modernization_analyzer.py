@@ -413,3 +413,44 @@ def test_lambda_family_scoping_and_expired_cycles_only():
     )
     assert expired_res.findings[0].eol_status == STATUS_EOL
     assert expired_res.findings[0].latest_stable_version == "-"
+
+
+def test_newer_non_lts_version_notes_do_not_suggest_current_version_as_future():
+    rds17 = _signal(
+        "db-pg17",
+        "amazon-rds-postgresql",
+        "17.2",
+        product_display="Amazon RDS PostgreSQL",
+        aws_service="rds",
+        resource_type="rds:db",
+        layer="Serviço Gerenciado AWS",
+    )
+    result = analyze_modernization(
+        _make_report(),
+        VersionExtractionResult(signals=[rds17]),
+        _make_catalog(),
+        reference_date="2026-11-19",
+    )
+    finding = result.findings[0]
+    assert finding.eol_status == STATUS_UP_TO_DATE
+    assert finding.recommended_version == "16"
+    assert "acima do alvo LTS padrão (16)" in finding.modernization_notes
+    assert "17.2" in finding.modernization_notes
+    assert "avaliação futura" not in finding.modernization_notes
+    assert "já está na versão LTS/Standard recomendada" not in finding.modernization_notes
+
+    # When an even newer cycle (18) exists beyond current cycle (17), future evaluation note is appropriate
+    catalog_with_18 = _make_catalog()
+    catalog_with_18.products["amazon-rds-postgresql"].insert(
+        0, ReleaseCycle(product="amazon-rds-postgresql", cycle="18", eol_date="2030-11-30", lts=False)
+    )
+    result_18 = analyze_modernization(
+        _make_report(),
+        VersionExtractionResult(signals=[rds17]),
+        catalog_with_18,
+        reference_date="2026-11-19",
+    )
+    finding_18 = result_18.findings[0]
+    assert finding_18.eol_status == STATUS_UP_TO_DATE
+    assert "acima do alvo LTS padrão (16)" in finding_18.modernization_notes
+    assert "Versão estável mais recente (18) disponível para avaliação futura." in finding_18.modernization_notes

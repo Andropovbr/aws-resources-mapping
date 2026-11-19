@@ -182,3 +182,30 @@ def test_generate_modernization_workbook_sheets_and_content(tmp_path: Path):
 
     pkg_ws = wb["Pacotes SO (PLA)"]
     assert pkg_ws.cell(row=2, column=4).value == "libcurl4"
+
+
+def test_export_modernization_markdown_escapes_pipes_and_newlines_in_tables(tmp_path: Path):
+    md_path = tmp_path / "relatorio_escapado.md"
+    analysis = _sample_analysis()
+    analysis.findings[0].inferred_app = "Canais | Core\nSquad A"
+    analysis.findings[0].upgrade_path = "Passo 1 | Backup\nPasso 2 | Blue/Green"
+    analysis.manual_items[0].inferred_app = "App | Legado\r\nTime B"
+    analysis.manual_items[0].reason = "Sem SSM | Sem PLA\nValidar manualmente"
+    analysis.catalog_metadata.warnings = ["Aviso | Linha 1\nLinha 2"]
+    analysis.catalog_metadata.discrepancies[0].resolution = "AWS Docs | Manual\nValidado"
+
+    export_modernization_report_markdown(analysis, str(md_path))
+    content = md_path.read_text(encoding="utf-8")
+
+    # Verify pipe characters and newlines inside table rows do not break Markdown table structure
+    assert "Canais \\| Core Squad A" in content
+    assert "Passo 1 \\| Backup Passo 2 \\| Blue/Green" in content
+    assert "App \\| Legado Time B" in content
+    assert "Sem SSM \\| Sem PLA Validar manualmente" in content
+    assert "AWS Docs \\| Manual Validado" in content
+    assert "Aviso \\| Linha 1 Linha 2" in content
+
+    table_lines = [line for line in content.splitlines() if line.startswith("|")]
+    # Every table data line (findings, discrepancies, manual_items, summary) must end with '|'
+    for line in table_lines:
+        assert line.endswith("|")

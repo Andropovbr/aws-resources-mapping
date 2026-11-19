@@ -16,6 +16,14 @@ from src.modernization_models import (
 )
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
+_REPO_CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
+_ID_HEADER_KEYWORDS = (
+    "identifier",
+    "kubernetes version",
+    "major version",
+    "rds release",
+    "version",
+)
 
 ENDOFLIFE_API_SLUGS: Dict[str, str] = {
     "amazon-rds-postgresql": "amazon-rds-postgresql",
@@ -150,10 +158,14 @@ def parse_aws_docs_table_html(html: str, product: str) -> List[ReleaseCycle]:
         if len(table) < 2:
             continue
         headers = [h.lower() for h in table[0]]
-        id_col = next(
-            (i for i, h in enumerate(headers) if any(k in h for k in ("identifier", "kubernetes version", "major version", "rds release", "version"))),
-            None,
-        )
+        id_col = None
+        for kw in _ID_HEADER_KEYWORDS:
+            id_col = next(
+                (i for i, h in enumerate(headers) if "date" not in h and kw in h),
+                None,
+            )
+            if id_col is not None:
+                break
         eol_col = next(
             (i for i, h in enumerate(headers) if any(k in h for k in ("deprecation", "standard support end", "end of standard support", "rds end of standard"))),
             None,
@@ -294,17 +306,50 @@ def reconcile_product_cycles(
     return merged, discrepancies
 
 
-def load_tech_policy(policy_path: str = "") -> TechPolicyConfig:
+def _resolve_catalog_path(
+    raw_path: str,
+    default_rel: str,
+    default_filename: str,
+) -> Tuple[Path, bool]:
+    """Resolve a catalog file path, falling back to the repo catalog dir for defaults."""
+    is_explicit = bool(raw_path) and raw_path != default_rel
+    if is_explicit:
+        return Path(raw_path), True
+    cwd_candidate = Path(default_rel)
+    if cwd_candidate.is_file():
+        return cwd_candidate, False
+    return _REPO_CATALOG_DIR / default_filename, False
+
+
+def load_tech_policy(
+    policy_path: str = "",
+    warnings_out: Optional[List[str]] = None,
+) -> TechPolicyConfig:
     """Load corporate tech policy thresholds, approved versions, and product aliases."""
-    target = Path(policy_path) if policy_path else Path("catalog/tech_policy.json")
-    if not target.is_file():
-        return TechPolicyConfig()
-    data = json.loads(target.read_text(encoding="utf-8"))
-    return TechPolicyConfig(
-        approaching_eol_days=int(data.get("approaching_eol_days", 180)),
-        approved_versions=dict(data.get("approved_versions", {})),
-        product_aliases={k.lower(): v for k, v in data.get("product_aliases", {}).items()},
+    target, is_explicit = _resolve_catalog_path(
+        policy_path, "catalog/tech_policy.json", "tech_policy.json"
     )
+    if not target.is_file():
+        if is_explicit:
+            raise FileNotFoundError(f"Arquivo de política EOL não encontrado: {target}")
+        return TechPolicyConfig()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Estrutura JSON inválida para política EOL (esperado objeto)")
+        return TechPolicyConfig(
+            approaching_eol_days=int(data.get("approaching_eol_days", 180)),
+            approved_versions=dict(data.get("approved_versions") or {}),
+            product_aliases={k.lower(): v for k, v in (data.get("product_aliases") or {}).items()},
+        )
+    except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+        if is_explicit:
+            raise ValueError(f"Política EOL inválida ({target}): {exc}") from exc
+        msg = f"Política EOL padrão corrompida ({target}); usando configuração padrão: {exc}"
+        print(f"[!] Warning EOL: {msg}")
+        if warnings_out is not None:
+            warnings_out.append(msg)
+        return TechPolicyConfig()
 
 
 def _cycles_from_json_dict(raw_products: Dict[str, List[dict]], source_label: str) -> Dict[str, List[ReleaseCycle]]:
@@ -364,18 +409,29 @@ def load_eol_catalog(
     products_subset: Optional[List[str]] = None,
 ) -> EolCatalog:
     """Load the EOL catalog from online sources with local cache and baseline fallback."""
-    policy = load_tech_policy(policy_path)
     meta = CatalogLoadMetadata(
         loaded_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
+    policy = load_tech_policy(policy_path, warnings_out=meta.warnings)
 
-    baseline_file = Path(baseline_path)
+    baseline_file, _ = _resolve_catalog_path(
+        baseline_path, "catalog/eol_baseline.json", "eol_baseline.json"
+    )
     baseline_products: Dict[str, List[ReleaseCycle]] = {}
     if baseline_file.is_file():
-        baseline_raw = json.loads(baseline_file.read_text(encoding="utf-8"))
-        baseline_products = _cycles_from_json_dict(baseline_raw.get("products", {}), "baseline")
+        try:
+            baseline_raw = json.loads(baseline_file.read_text(encoding="utf-8"))
+            if not isinstance(baseline_raw, dict):
+                raise ValueError("Estrutura JSON inválida para baseline EOL (esperado objeto)")
+            baseline_products = _cycles_from_json_dict(baseline_raw.get("products", {}), "baseline")
+        except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            msg = f"Baseline EOL corrompido ({baseline_file}); ignorado: {exc}"
+            print(f"[!] Warning EOL: {msg}")
+            meta.warnings.append(msg)
 
-    cache_file = Path(cache_path)
+    cache_file, _ = _resolve_catalog_path(
+        cache_path, "catalog/eol_cache.json", "eol_cache.json"
+    )
     cache_products: Dict[str, List[ReleaseCycle]] = {}
     if cache_file.is_file():
         try:

@@ -331,6 +331,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("DBInstances"), list):
         for db in data["DBInstances"]:
+            if not isinstance(db, dict):
+                continue
             ident = str(db.get("DBInstanceIdentifier") or "-")
             arn = str(db.get("DBInstanceArn") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):
@@ -350,6 +352,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("Functions"), list):
         for fn in data["Functions"]:
+            if not isinstance(fn, dict):
+                continue
             name = str(fn.get("FunctionName") or "-")
             arn = str(fn.get("FunctionArn") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):
@@ -367,6 +371,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("CacheClusters"), list):
         for cc in data["CacheClusters"]:
+            if not isinstance(cc, dict):
+                continue
             ident = str(cc.get("CacheClusterId") or "-")
             arn = str(cc.get("ARN") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):
@@ -386,6 +392,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("Clusters"), list):
         for cl in data["Clusters"]:
+            if not isinstance(cl, dict):
+                continue
             ident = str(cl.get("Name") or "-")
             arn = str(cl.get("ARN") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):
@@ -417,6 +425,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("InstanceInformationList"), list):
         for inst in data["InstanceInformationList"]:
+            if not isinstance(inst, dict):
+                continue
             iid = str(inst.get("InstanceId") or "-")
             arn = str(inst.get("ResourceArn") or inst.get("IamRole") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):
@@ -468,6 +478,8 @@ def _parse_snapshot_file(
 
     if isinstance(data.get("DomainStatusList"), list):
         for dom in data["DomainStatusList"]:
+            if not isinstance(dom, dict):
+                continue
             name = str(dom.get("DomainName") or "-")
             arn = str(dom.get("ARN") or "-")
             if not _is_allowed_snapshot_account(arn, accounts):

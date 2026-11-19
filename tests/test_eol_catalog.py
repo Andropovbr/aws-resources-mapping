@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import pytest
+
 from src.eol_catalog import (
     load_eol_catalog,
     load_tech_policy,
@@ -283,4 +285,58 @@ def test_partial_online_fetch_preserves_historical_baseline_cycles(tmp_path: Pat
     assert cycles["python3.12"].lts is True  # Preserved from baseline
     assert "python3.8" in cycles  # Historical baseline cycle preserved
     assert "python3.9" in cycles
+
+
+def test_parse_aws_docs_table_html_skips_date_columns_for_id_col():
+    html = """
+    <table>
+      <tr><th>RDS release date</th><th>Major version</th><th>RDS end of standard support</th></tr>
+      <tr><td>Nov 2023</td><td>PostgreSQL 16</td><td>Feb 28, 2029</td></tr>
+      <tr><td>Feb 2021</td><td>PostgreSQL 13</td><td>Feb 28, 2026</td></tr>
+    </table>
+    """
+    cycles = parse_aws_docs_table_html(html, "amazon-rds-postgresql")
+    by_cycle = {c.cycle: c for c in cycles}
+    assert set(by_cycle.keys()) == {"16", "13"}
+    assert by_cycle["16"].eol_date == "2029-02-28"
+    assert by_cycle["13"].eol_date == "2026-02-28"
+
+
+def test_load_eol_catalog_works_outside_repo_cwd(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    catalog = load_eol_catalog(offline=True)
+    assert catalog.metadata.source_mode == "baseline"
+    assert len(catalog.get_cycles("python")) >= 2
+    assert len(catalog.get_cycles("amazon-rds-postgresql")) >= 2
+    assert catalog.policy.approaching_eol_days > 0
+
+
+def test_corrupted_baseline_and_default_policy_recover_with_warnings(tmp_path: Path, monkeypatch):
+    bad_baseline = tmp_path / "bad_baseline.json"
+    bad_baseline.write_text("{broken-baseline", encoding="utf-8")
+
+    # Corrupted default catalog/tech_policy.json in CWD recovers with warning
+    cwd_catalog = tmp_path / "catalog"
+    cwd_catalog.mkdir()
+    (cwd_catalog / "tech_policy.json").write_text("{broken-policy", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    catalog = load_eol_catalog(
+        offline=True,
+        cache_path=str(tmp_path / "missing_cache.json"),
+        baseline_path=str(bad_baseline),
+    )
+    assert any("Baseline EOL corrompido" in w for w in catalog.metadata.warnings)
+    assert any("Política EOL padrão corrompida" in w for w in catalog.metadata.warnings)
+    assert catalog.policy.approaching_eol_days == 180
+
+    # Explicit invalid or missing policy_path still fails loudly
+    missing_policy = tmp_path / "nonexistent_policy.json"
+    with pytest.raises(FileNotFoundError):
+        load_tech_policy(str(missing_policy))
+
+    bad_explicit_policy = tmp_path / "explicit_bad_policy.json"
+    bad_explicit_policy.write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_tech_policy(str(bad_explicit_policy))
 

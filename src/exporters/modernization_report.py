@@ -9,6 +9,13 @@ from src.modernization_models import (
 )
 
 
+def _escape_md_cell(value: object) -> str:
+    """Escape pipes and collapse line breaks for Markdown table cells."""
+    text = str(value if value is not None else "")
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return text.replace("|", "\\|")
+
+
 def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, output_path: str) -> None:
     """Exporta o relatório consultivo de EOL e modernização em formato Markdown."""
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
@@ -25,11 +32,16 @@ def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, 
     md.append("## 1. Resumo Executivo & Status da Coleta\n")
     md.append("| Indicador | Valor | Observações |")
     md.append("| :--- | :--- | :--- |")
-    md.append(f"| **Data de Referência** | `{analysis.reference_date}` | Base para cálculo de expiração EOL |")
-    md.append(f"| **Modo do Catálogo EOL** | `{meta.source_mode}` | Primária: `endoflife.date` + Secundária: `AWS Docs` |")
+    md.append(f"| **Data de Referência** | `{_escape_md_cell(analysis.reference_date)}` | Base para cálculo de expiração EOL |")
+    md.append(f"| **Modo do Catálogo EOL** | `{_escape_md_cell(meta.source_mode)}` | Primária: `endoflife.date` + Secundária: `AWS Docs` |")
+    snapshots_label = (
+        ", ".join(_escape_md_cell(s) for s in analysis.snapshots_detected)
+        if analysis.snapshots_detected
+        else "Nenhum (usando PLA + CSVs)"
+    )
     md.append(
         f"| **Snapshots Locais Detectados** | `{len(analysis.snapshots_detected)}` | "
-        f"{', '.join(analysis.snapshots_detected) if analysis.snapshots_detected else 'Nenhum (usando PLA + CSVs)'} |"
+        f"{snapshots_label} |"
     )
     md.append(f"| **Componentes em EOL / Sem Suporte** | `{analysis.status_counts.get(STATUS_EOL, 0)}` | Ação prioritária / Extended Support pago |")
     md.append(f"| **Componentes com EOL Próximo** | `{analysis.status_counts.get(STATUS_EOL_SOON, 0)}` | Expiram dentro da janela configurada |")
@@ -42,7 +54,7 @@ def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, 
     if meta.warnings:
         md.append("### Avisos de Coleta (Fallback Gracioso)\n")
         for w in meta.warnings:
-            md.append(f"- **[WARNING]** {w}")
+            md.append(f"- **[WARNING]** {_escape_md_cell(w)}")
         md.append("\n")
 
     md.append("## 2. Matriz de Componentes, Versões e Caminhos de Modernização\n")
@@ -55,12 +67,13 @@ def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, 
         )
         md.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
         for f in analysis.findings:
-            orphan_tag = f" *(Órfão: {f.orphan_status})*" if f.is_orphan_candidate else ""
+            orphan_tag = f" *(Órfão: {_escape_md_cell(f.orphan_status)})*" if f.is_orphan_candidate else ""
             disc_tag = " `[DIVERGÊNCIA]`" if f.discrepancy_detected else ""
             md.append(
-                f"| **{f.eol_status}**{disc_tag} | `{f.resource_identifier}`{orphan_tag} | {f.inferred_app} | "
-                f"{f.product_display} | `{f.current_version}` | {f.eol_date} | `{f.recommended_version}` ({f.recommendation_basis}) | "
-                f"{f.latest_stable_version} | {f.upgrade_path} |"
+                f"| **{_escape_md_cell(f.eol_status)}**{disc_tag} | `{_escape_md_cell(f.resource_identifier)}`{orphan_tag} | "
+                f"{_escape_md_cell(f.inferred_app)} | {_escape_md_cell(f.product_display)} | `{_escape_md_cell(f.current_version)}` | "
+                f"{_escape_md_cell(f.eol_date)} | `{_escape_md_cell(f.recommended_version)}` ({_escape_md_cell(f.recommendation_basis)}) | "
+                f"{_escape_md_cell(f.latest_stable_version)} | {_escape_md_cell(f.upgrade_path)} |"
             )
         md.append("\n")
 
@@ -69,7 +82,11 @@ def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, 
         md.append("| Produto | Ciclo | `endoflife.date` | `AWS Docs` | Resolução Adotada |")
         md.append("| :--- | :--- | :--- | :--- | :--- |")
         for d in meta.discrepancies:
-            md.append(f"| {d.product} | `{d.cycle}` | {d.endoflife_value} | {d.aws_docs_value} | {d.resolution} |")
+            md.append(
+                f"| {_escape_md_cell(d.product)} | `{_escape_md_cell(d.cycle)}` | "
+                f"{_escape_md_cell(d.endoflife_value)} | {_escape_md_cell(d.aws_docs_value)} | "
+                f"{_escape_md_cell(d.resolution)} |"
+            )
         md.append("\n")
 
     md.append("## 4. Ativos Pendentes de Investigação Manual\n")
@@ -79,10 +96,11 @@ def export_modernization_report_markdown(analysis: ModernizationAnalysisResult, 
         md.append("| Recurso | Tipo | Aplicação | Região | Motivo | Playbook |")
         md.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
         for m in analysis.manual_items:
-            orphan_note = f" (Órfão: {m.orphan_status})" if m.is_orphan_candidate else ""
+            orphan_note = f" (Órfão: {_escape_md_cell(m.orphan_status)})" if m.is_orphan_candidate else ""
             md.append(
-                f"| `{m.resource_identifier}`{orphan_note} | {m.resource_type} | {m.inferred_app} | "
-                f"{m.region} | {m.reason} | [`{m.playbook_id}`](#{m.playbook_id}) |"
+                f"| `{_escape_md_cell(m.resource_identifier)}`{orphan_note} | {_escape_md_cell(m.resource_type)} | "
+                f"{_escape_md_cell(m.inferred_app)} | {_escape_md_cell(m.region)} | "
+                f"{_escape_md_cell(m.reason)} | [`{_escape_md_cell(m.playbook_id)}`](#{_escape_md_cell(m.playbook_id)}) |"
             )
         md.append("\n")
 
