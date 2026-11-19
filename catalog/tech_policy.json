@@ -1,0 +1,24 @@
+{
+  "approaching_eol_days": 180,
+  "approved_versions": {},
+  "product_aliases": {
+    "postgres": "postgresql",
+    "postgresql": "postgresql",
+    "rds-postgres": "amazon-rds-postgresql",
+    "rds-postgresql": "amazon-rds-postgresql",
+    "rds-mysql": "amazon-rds-mysql",
+    "rds-mariadb": "amazon-rds-mariadb",
+    "ubuntu linux": "ubuntu",
+    "amazon linux 2": "amazon-linux",
+    "amazon linux 2023": "amazon-linux",
+    "red hat enterprise linux": "rhel",
+    "microsoft windows server": "windows-server",
+    "node": "nodejs",
+    "node.js": "nodejs",
+    "openjdk": "java",
+    "jdk": "java",
+    "jre": "java",
+    ".net": "dotnet",
+    "dotnet-core": "dotnet"
+  }
+}

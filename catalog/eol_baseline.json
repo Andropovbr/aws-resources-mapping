@@ -1,0 +1,136 @@
+{
+  "generated_at": "2026-11-19",
+  "products": {
+    "amazon-rds-postgresql": [
+      {"cycle": "17", "release_date": "2024-11-21", "eol_date": "2029-11-30", "lts": false, "latest_patch": "17.4"},
+      {"cycle": "16", "release_date": "2023-11-16", "eol_date": "2029-02-28", "lts": true, "latest_patch": "16.8"},
+      {"cycle": "15", "release_date": "2023-03-01", "eol_date": "2028-02-29", "lts": false, "latest_patch": "15.12"},
+      {"cycle": "14", "release_date": "2022-03-08", "eol_date": "2027-02-28", "lts": false, "latest_patch": "14.17"},
+      {"cycle": "13", "release_date": "2021-02-01", "eol_date": "2026-02-28", "extended_support_date": "2029-02-28", "lts": false, "latest_patch": "13.20"},
+      {"cycle": "12", "release_date": "2020-03-31", "eol_date": "2025-02-28", "extended_support_date": "2028-02-29", "lts": false, "latest_patch": "12.22"},
+      {"cycle": "11", "release_date": "2019-03-28", "eol_date": "2024-02-29", "extended_support_date": "2027-02-28", "lts": false, "latest_patch": "11.22"}
+    ],
+    "amazon-rds-mysql": [
+      {"cycle": "8.4", "release_date": "2024-09-25", "eol_date": "2029-07-31", "lts": true, "latest_patch": "8.4.4"},
+      {"cycle": "8.0", "release_date": "2018-10-17", "eol_date": "2026-07-31", "extended_support_date": "2029-07-31", "lts": false, "latest_patch": "8.0.41"},
+      {"cycle": "5.7", "release_date": "2016-02-22", "eol_date": "2024-02-29", "extended_support_date": "2027-02-28", "lts": false, "latest_patch": "5.7.44"}
+    ],
+    "amazon-rds-mariadb": [
+      {"cycle": "11.4", "release_date": "2024-11-18", "eol_date": "2029-05-29", "lts": true, "latest_patch": "11.4.5"},
+      {"cycle": "10.11", "release_date": "2023-08-29", "eol_date": "2028-02-16", "lts": true, "latest_patch": "10.11.11"},
+      {"cycle": "10.6", "release_date": "2022-02-09", "eol_date": "2026-07-06", "lts": true, "latest_patch": "10.6.21"},
+      {"cycle": "10.5", "release_date": "2020-12-03", "eol_date": "2025-06-24", "lts": false, "latest_patch": "10.5.28"},
+      {"cycle": "10.4", "release_date": "2019-10-21", "eol_date": "2024-06-18", "lts": false, "latest_patch": "10.4.34"}
+    ],
+    "aws-lambda": [
+      {"cycle": "python3.13", "release_date": "2024-11-15", "eol_date": "2029-06-30", "lts": false},
+      {"cycle": "python3.12", "release_date": "2023-12-12", "eol_date": "2028-10-31", "lts": true},
+      {"cycle": "python3.11", "release_date": "2023-07-27", "eol_date": "2027-06-30", "lts": false},
+      {"cycle": "python3.10", "release_date": "2023-04-18", "eol_date": "2026-10-31", "lts": false},
+      {"cycle": "python3.9", "release_date": "2021-08-16", "eol_date": "2025-10-31", "lts": false},
+      {"cycle": "python3.8", "release_date": "2019-11-18", "eol_date": "2024-10-14", "lts": false},
+      {"cycle": "nodejs22.x", "release_date": "2024-11-20", "eol_date": "2027-04-30", "lts": true},
+      {"cycle": "nodejs20.x", "release_date": "2023-11-15", "eol_date": "2026-04-30", "lts": true},
+      {"cycle": "nodejs18.x", "release_date": "2022-11-18", "eol_date": "2025-09-01", "lts": false},
+      {"cycle": "nodejs16.x", "release_date": "2022-05-12", "eol_date": "2024-06-12", "lts": false},
+      {"cycle": "java21", "release_date": "2023-11-16", "eol_date": "2029-09-30", "lts": true},
+      {"cycle": "java17", "release_date": "2023-04-13", "eol_date": "2027-10-31", "lts": true},
+      {"cycle": "java11", "release_date": "2019-11-18", "eol_date": "2026-06-30", "lts": true},
+      {"cycle": "java8.al2", "release_date": "2020-07-30", "eol_date": "2026-01-31", "lts": false},
+      {"cycle": "dotnet8", "release_date": "2024-02-22", "eol_date": "2026-11-10", "lts": true},
+      {"cycle": "dotnet6", "release_date": "2022-02-24", "eol_date": "2024-11-12", "lts": false}
+    ],
+    "amazon-eks": [
+      {"cycle": "1.33", "release_date": "2025-05-01", "eol_date": "2026-07-31", "lts": false},
+      {"cycle": "1.32", "release_date": "2025-01-23", "eol_date": "2026-03-23", "extended_support_date": "2027-03-23", "lts": false},
+      {"cycle": "1.31", "release_date": "2024-09-26", "eol_date": "2025-11-26", "extended_support_date": "2026-11-26", "lts": false},
+      {"cycle": "1.30", "release_date": "2024-05-23", "eol_date": "2025-07-23", "extended_support_date": "2026-07-23", "lts": false},
+      {"cycle": "1.29", "release_date": "2024-01-23", "eol_date": "2025-03-23", "extended_support_date": "2026-03-23", "lts": false},
+      {"cycle": "1.28", "release_date": "2023-09-26", "eol_date": "2024-11-26", "extended_support_date": "2025-11-26", "lts": false}
+    ],
+    "redis": [
+      {"cycle": "7.2", "release_date": "2023-08-15", "eol_date": null, "lts": true, "latest_patch": "7.2.7"},
+      {"cycle": "7.0", "release_date": "2022-04-27", "eol_date": "2024-08-31", "lts": false, "latest_patch": "7.0.15"},
+      {"cycle": "6.2", "release_date": "2021-02-22", "eol_date": "2026-04-30", "lts": false, "latest_patch": "6.2.17"},
+      {"cycle": "5.0", "release_date": "2018-10-17", "eol_date": "2022-04-27", "lts": false, "latest_patch": "5.0.14"}
+    ],
+    "ubuntu": [
+      {"cycle": "24.04", "release_date": "2024-04-25", "eol_date": "2029-05-31", "lts": true, "latest_patch": "24.04.2"},
+      {"cycle": "22.04", "release_date": "2022-04-21", "eol_date": "2027-06-01", "lts": true, "latest_patch": "22.04.5"},
+      {"cycle": "20.04", "release_date": "2020-04-23", "eol_date": "2025-05-29", "lts": true, "latest_patch": "20.04.6"},
+      {"cycle": "18.04", "release_date": "2018-04-26", "eol_date": "2023-05-31", "lts": true, "latest_patch": "18.04.6"}
+    ],
+    "amazon-linux": [
+      {"cycle": "2023", "release_date": "2023-03-15", "eol_date": "2029-06-30", "lts": true, "latest_patch": "2023.7"},
+      {"cycle": "2", "release_date": "2017-12-13", "eol_date": "2026-06-30", "lts": true, "latest_patch": "2.0"},
+      {"cycle": "1", "release_date": "2011-09-26", "eol_date": "2023-12-31", "lts": false, "latest_patch": "2018.03"}
+    ],
+    "rhel": [
+      {"cycle": "9", "release_date": "2022-05-18", "eol_date": "2032-05-31", "lts": true, "latest_patch": "9.5"},
+      {"cycle": "8", "release_date": "2019-05-07", "eol_date": "2029-05-31", "lts": true, "latest_patch": "8.10"},
+      {"cycle": "7", "release_date": "2014-06-10", "eol_date": "2024-06-30", "lts": true, "latest_patch": "7.9"}
+    ],
+    "windows-server": [
+      {"cycle": "2025", "release_date": "2024-11-01", "eol_date": "2034-10-10", "lts": true},
+      {"cycle": "2022", "release_date": "2021-08-18", "eol_date": "2031-10-14", "lts": true},
+      {"cycle": "2019", "release_date": "2018-11-13", "eol_date": "2029-01-09", "lts": true},
+      {"cycle": "2016", "release_date": "2016-10-12", "eol_date": "2027-01-12", "lts": true},
+      {"cycle": "2012-r2", "release_date": "2013-11-25", "eol_date": "2023-10-10", "lts": false}
+    ],
+    "python": [
+      {"cycle": "3.13", "release_date": "2024-10-07", "eol_date": "2029-10-31", "lts": false, "latest_patch": "3.13.3"},
+      {"cycle": "3.12", "release_date": "2023-10-02", "eol_date": "2028-10-31", "lts": true, "latest_patch": "3.12.10"},
+      {"cycle": "3.11", "release_date": "2022-10-24", "eol_date": "2027-10-31", "lts": false, "latest_patch": "3.11.12"},
+      {"cycle": "3.10", "release_date": "2021-10-04", "eol_date": "2026-10-31", "lts": false, "latest_patch": "3.10.17"},
+      {"cycle": "3.9", "release_date": "2020-10-05", "eol_date": "2025-10-31", "lts": false, "latest_patch": "3.9.22"},
+      {"cycle": "3.8", "release_date": "2019-10-14", "eol_date": "2024-10-07", "lts": false, "latest_patch": "3.8.20"}
+    ],
+    "nodejs": [
+      {"cycle": "23", "release_date": "2024-10-16", "eol_date": "2025-06-01", "lts": false, "latest_patch": "23.11.0"},
+      {"cycle": "22", "release_date": "2024-04-24", "eol_date": "2027-04-30", "lts": true, "latest_patch": "22.14.0"},
+      {"cycle": "20", "release_date": "2023-04-18", "eol_date": "2026-04-30", "lts": true, "latest_patch": "20.19.0"},
+      {"cycle": "18", "release_date": "2022-04-19", "eol_date": "2025-04-30", "lts": true, "latest_patch": "18.20.8"},
+      {"cycle": "16", "release_date": "2021-04-20", "eol_date": "2023-09-11", "lts": true, "latest_patch": "16.20.2"}
+    ],
+    "java": [
+      {"cycle": "21", "release_date": "2023-09-19", "eol_date": "2031-09-30", "lts": true, "latest_patch": "21.0.6"},
+      {"cycle": "17", "release_date": "2021-09-14", "eol_date": "2029-09-30", "lts": true, "latest_patch": "17.0.14"},
+      {"cycle": "11", "release_date": "2018-09-25", "eol_date": "2027-10-31", "lts": true, "latest_patch": "11.0.26"},
+      {"cycle": "8", "release_date": "2014-03-18", "eol_date": "2026-12-31", "lts": true, "latest_patch": "8u442"}
+    ],
+    "dotnet": [
+      {"cycle": "9.0", "release_date": "2024-11-12", "eol_date": "2026-05-12", "lts": false, "latest_patch": "9.0.4"},
+      {"cycle": "8.0", "release_date": "2023-11-14", "eol_date": "2026-11-10", "lts": true, "latest_patch": "8.0.15"},
+      {"cycle": "6.0", "release_date": "2021-11-08", "eol_date": "2024-11-12", "lts": true, "latest_patch": "6.0.36"}
+    ],
+    "php": [
+      {"cycle": "8.4", "release_date": "2024-11-21", "eol_date": "2028-12-31", "lts": false, "latest_patch": "8.4.5"},
+      {"cycle": "8.3", "release_date": "2023-11-23", "eol_date": "2027-12-31", "lts": true, "latest_patch": "8.3.19"},
+      {"cycle": "8.2", "release_date": "2022-12-08", "eol_date": "2026-12-31", "lts": false, "latest_patch": "8.2.28"},
+      {"cycle": "8.1", "release_date": "2021-11-25", "eol_date": "2025-12-31", "lts": false, "latest_patch": "8.1.32"},
+      {"cycle": "7.4", "release_date": "2019-11-28", "eol_date": "2022-11-28", "lts": false, "latest_patch": "7.4.33"}
+    ],
+    "nginx": [
+      {"cycle": "1.26", "release_date": "2024-04-16", "eol_date": null, "lts": true, "latest_patch": "1.26.3"},
+      {"cycle": "1.24", "release_date": "2023-04-11", "eol_date": "2024-05-29", "lts": false, "latest_patch": "1.24.0"},
+      {"cycle": "1.22", "release_date": "2022-05-24", "eol_date": "2023-04-11", "lts": false, "latest_patch": "1.22.1"}
+    ],
+    "openssl": [
+      {"cycle": "3.4", "release_date": "2024-10-22", "eol_date": "2026-10-22", "lts": false, "latest_patch": "3.4.1"},
+      {"cycle": "3.0", "release_date": "2021-09-07", "eol_date": "2026-09-07", "lts": true, "latest_patch": "3.0.16"},
+      {"cycle": "1.1.1", "release_date": "2018-09-11", "eol_date": "2023-09-11", "lts": true, "latest_patch": "1.1.1w"}
+    ],
+    "postgresql": [
+      {"cycle": "17", "release_date": "2024-09-26", "eol_date": "2029-11-08", "lts": false, "latest_patch": "17.4"},
+      {"cycle": "16", "release_date": "2023-09-14", "eol_date": "2028-11-09", "lts": true, "latest_patch": "16.8"},
+      {"cycle": "15", "release_date": "2022-10-13", "eol_date": "2027-11-11", "lts": false, "latest_patch": "15.12"},
+      {"cycle": "14", "release_date": "2021-09-30", "eol_date": "2026-11-12", "lts": false, "latest_patch": "14.17"},
+      {"cycle": "13", "release_date": "2020-09-24", "eol_date": "2025-11-13", "lts": false, "latest_patch": "13.20"}
+    ],
+    "mysql": [
+      {"cycle": "8.4", "release_date": "2024-04-30", "eol_date": "2032-04-30", "lts": true, "latest_patch": "8.4.4"},
+      {"cycle": "8.0", "release_date": "2018-04-19", "eol_date": "2026-04-30", "lts": false, "latest_patch": "8.0.41"},
+      {"cycle": "5.7", "release_date": "2015-10-21", "eol_date": "2023-10-31", "lts": false, "latest_patch": "5.7.44"}
+    ]
+  }
+}
