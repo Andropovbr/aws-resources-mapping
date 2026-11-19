@@ -50,7 +50,14 @@ def _match_cycle(cycles: List[ReleaseCycle], current_version: str) -> Optional[R
         if low.startswith(clow + ".") or low.startswith(clow + "-"):
             return c
     cur_t = _version_tuple(low)
+    cur_fam_m = re.match(r"^[a-z]+", low)
+    cur_fam = cur_fam_m.group(0) if cur_fam_m else None
     for c in sorted_cycles:
+        clow = c.cycle.lower()
+        c_fam_m = re.match(r"^[a-z]+", clow)
+        c_fam = c_fam_m.group(0) if c_fam_m else None
+        if (cur_fam is not None or c_fam is not None) and cur_fam != c_fam:
+            continue
         ct = _version_tuple(c.cycle)
         if cur_t[: len(ct)] == ct:
             return c
@@ -66,10 +73,9 @@ def _is_cycle_expired(c: ReleaseCycle, ref_date: date) -> bool:
 
 def _pick_latest_stable_cycle(cycles: List[ReleaseCycle], ref_date: date) -> Optional[ReleaseCycle]:
     active = [c for c in cycles if not _is_cycle_expired(c, ref_date)]
-    pool = active or cycles
-    if not pool:
+    if not active:
         return None
-    return max(pool, key=lambda c: _version_tuple(c.cycle))
+    return max(active, key=lambda c: _version_tuple(c.cycle))
 
 
 def _filter_lambda_family(cycles: List[ReleaseCycle], product_id: str, current_cycle: Optional[ReleaseCycle]) -> List[ReleaseCycle]:
@@ -117,13 +123,31 @@ def _pick_recommended_cycle(
 def _build_upgrade_path(
     sig: ExtractedVersionSignal,
     rec_version: str,
+    eol_status: str,
     is_orphan: bool,
     orphan_status: str,
+    newer_stable_version: Optional[str] = None,
 ) -> Tuple[str, str]:
     if is_orphan:
+        target_suffix = f" para {rec_version}" if rec_version not in ("-", "N/A") else ""
         return (
-            f"Avaliar Descomissionamento ({orphan_status}) antes de investir em atualização para {rec_version}",
+            f"Avaliar Descomissionamento ({orphan_status}) antes de investir em atualização{target_suffix}",
             "Recurso sinalizado como potencial órfão; confirmar uso real via playbook antes de modernizar.",
+        )
+
+    if eol_status == STATUS_INVESTIGATE:
+        return (
+            "Investigar manualmente versão em uso e alvo compatível",
+            "Ciclo/tecnologia não mapeado automaticamente no catálogo EOL; consultar playbook PLAY-MOD-OS-INTERNO.",
+        )
+
+    if eol_status == STATUS_UP_TO_DATE:
+        note = "Recurso já está na versão LTS/Standard recomendada."
+        if newer_stable_version:
+            note += f" Versão estável mais recente ({newer_stable_version}) disponível para avaliação futura."
+        return (
+            "Manter versão atual (em conformidade com o alvo recomendado)",
+            note,
         )
 
     if rec_version in ("-", "N/A"):
@@ -133,7 +157,9 @@ def _build_upgrade_path(
         )
 
     if sig.product_id in ("amazon-linux", "ubuntu", "rhel", "windows-server"):
-        if sig.product_id == "amazon-linux" and sig.current_version.startswith("2") and rec_version == "2023":
+        cur_ver_norm = sig.current_version.strip().lower()
+        is_al2 = cur_ver_norm == "2" or cur_ver_norm.startswith(("2.", "2-"))
+        if sig.product_id == "amazon-linux" and is_al2 and rec_version == "2023":
             return (
                 "Migração imutável: provisionar nova instância/AMI Amazon Linux 2023 (sem upgrade in-place)",
                 "AWS não suporta upgrade in-place de Amazon Linux 2 para AL2023; utilizar Golden AMI / IaC.",
@@ -274,33 +300,40 @@ def analyze_modernization(
 
         cycles = catalog.get_cycles(sig.product_id)
         cur_cycle = _match_cycle(cycles, sig.current_version)
-        rec_cycle, rec_basis = _pick_recommended_cycle(
-            cycles, sig.product_id, catalog.policy, ref_dt, current_cycle=cur_cycle
-        )
-
-        # Scope latest stable for aws-lambda within same runtime language family if possible
-        latest_pool = _filter_lambda_family(cycles, sig.product_id, cur_cycle)
-        latest_cycle = _pick_latest_stable_cycle(latest_pool, ref_dt)
-
-        rec_ver = rec_cycle.cycle if rec_cycle else "-"
-        if (
-            latest_cycle
-            and rec_cycle
-            and latest_cycle.cycle != rec_cycle.cycle
-            and _version_tuple(latest_cycle.cycle) > _version_tuple(rec_cycle.cycle)
-        ):
-            latest_str = f"{latest_cycle.cycle} (estável mais recente disponível)"
-        elif latest_cycle and rec_cycle:
-            latest_str = f"{latest_cycle.cycle} (já é a mais recente)"
-        else:
-            latest_str = "-"
 
         eol_date_str = "-"
         days_to_eol: Optional[int] = None
         if cur_cycle is None:
             eol_status = STATUS_INVESTIGATE
+            rec_ver = "-"
             rec_basis = "Manual"
+            latest_str = "-"
+            newer_stable: Optional[str] = None
         else:
+            rec_cycle, rec_basis = _pick_recommended_cycle(
+                cycles, sig.product_id, catalog.policy, ref_dt, current_cycle=cur_cycle
+            )
+            latest_pool = _filter_lambda_family(cycles, sig.product_id, cur_cycle)
+            latest_cycle = _pick_latest_stable_cycle(latest_pool, ref_dt)
+
+            rec_ver = rec_cycle.cycle if rec_cycle else "-"
+            newer_stable = (
+                latest_cycle.cycle
+                if (
+                    latest_cycle
+                    and rec_cycle
+                    and latest_cycle.cycle != rec_cycle.cycle
+                    and _version_tuple(latest_cycle.cycle) > _version_tuple(rec_cycle.cycle)
+                )
+                else None
+            )
+            if newer_stable:
+                latest_str = f"{newer_stable} (estável mais recente disponível)"
+            elif latest_cycle and rec_cycle:
+                latest_str = f"{latest_cycle.cycle} (já é a mais recente)"
+            else:
+                latest_str = "-"
+
             eol_dt = _parse_iso_date(cur_cycle.eol_date)
             if eol_dt is not None:
                 eol_date_str = cur_cycle.eol_date or "-"
@@ -314,7 +347,14 @@ def analyze_modernization(
             else:
                 eol_status = STATUS_UP_TO_DATE
 
-        upgrade_path, mod_notes = _build_upgrade_path(sig, rec_ver, is_orphan, ostatus)
+        upgrade_path, mod_notes = _build_upgrade_path(
+            sig,
+            rec_ver,
+            eol_status,
+            is_orphan,
+            ostatus,
+            newer_stable_version=newer_stable,
+        )
         if cur_cycle and cur_cycle.extended_support_date and eol_status == STATUS_EOL:
             mod_notes += f" Extended Support AWS até {cur_cycle.extended_support_date} (custo adicional)."
 
