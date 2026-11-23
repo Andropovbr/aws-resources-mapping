@@ -554,3 +554,119 @@ def test_build_consolidated_report_medium_pla_vulnerability_routes_to_security_t
     assert sec_recs[0].reference_report == "relatorio_vulnerabilidades"
     assert sec_recs[0].priority == PRIORITY_P3
 
+
+def test_build_consolidated_report_merges_mixed_arn_and_identifier_modernization_findings():
+    report_data, topo, finops, orphan, action_plan, mod, vuln = _make_base_inputs()
+    db_rec = next(r for r in report_data.all_resources if r.identifier == "canais-db")
+
+    arn_only_finding = ModernizationFinding(
+        resource_identifier="",
+        resource_arn=db_rec.arn,
+        resource_name="canais-db",
+        aws_service="rds",
+        resource_type="rds:db",
+        region="us-east-1",
+        inferred_app="Canais Digitais",
+        layer="Banco de Dados & Cache",
+        product_id="amazon-linux",
+        product_display="Amazon Linux",
+        current_version="2",
+        version_source="PLA",
+        eol_status=STATUS_EOL_SOON,
+        eol_date="2026-06-30",
+        days_to_eol=100,
+        recommended_version="2023",
+        recommendation_basis="LTS",
+        latest_stable_version="2023",
+        upgrade_path="AL2 -> AL2023",
+        modernization_notes="OS EOL próximo",
+    )
+    id_only_finding = ModernizationFinding(
+        resource_identifier=db_rec.identifier,
+        resource_arn="-",
+        resource_name="canais-db",
+        aws_service="rds",
+        resource_type="rds:db",
+        region="us-east-1",
+        inferred_app="Canais Digitais",
+        layer="Banco de Dados & Cache",
+        product_id="postgresql",
+        product_display="PostgreSQL",
+        current_version="12.14",
+        version_source="Snapshot AWS",
+        eol_status=STATUS_EOL,
+        eol_date="2024-11-14",
+        days_to_eol=-700,
+        recommended_version="16",
+        recommendation_basis="LTS",
+        latest_stable_version="17",
+        upgrade_path="12 -> 14 -> 16",
+        modernization_notes="Engine expirada",
+    )
+    both_keys_finding = ModernizationFinding(
+        resource_identifier=db_rec.identifier,
+        resource_arn=db_rec.arn,
+        resource_name="canais-db",
+        aws_service="rds",
+        resource_type="rds:db",
+        region="us-east-1",
+        inferred_app="Canais Digitais",
+        layer="Banco de Dados & Cache",
+        product_id="openssl",
+        product_display="OpenSSL",
+        current_version="1.1.1",
+        version_source="PLA",
+        eol_status=STATUS_EOL_SOON,
+        eol_date="2026-06-30",
+        days_to_eol=100,
+        recommended_version="3.0",
+        recommendation_basis="LTS",
+        latest_stable_version="3.2",
+        upgrade_path="1.1.1 -> 3.0",
+        modernization_notes="Lib TLS",
+    )
+    mod.findings = [arn_only_finding, both_keys_finding, id_only_finding]
+
+    # Also verify Portuguese unmatched status used by vulnerability_analyzer is counted as unmatched
+    vuln.asset_summaries.append(
+        AssetCorrelationSummary(
+            asset_key="unmatched-pt",
+            asset_display_name="host-sem-inventario",
+            asset_id_pla="host-sem-inventario",
+            match_status="Não Localizado no Inventário",
+            matched_resource_id="i-nao-existe",
+            matched_service="Não Localizado",
+            matched_resource_type="-",
+            matched_region="-",
+            matched_app="-",
+            is_orphan_candidate=False,
+            exposed_asset=False,
+            ports=[],
+            total_vulnerabilities=1,
+            max_severity="Média",
+            critical_count=0,
+            high_count=0,
+            sla_breached_count=0,
+            top_cves=[],
+            support_owner="-",
+        )
+    )
+
+    res = build_consolidated_report(
+        report_data=report_data,
+        topology_analysis=topo,
+        finops_analysis=finops,
+        orphan_analysis=orphan,
+        action_plan=action_plan,
+        modernization_analysis=mod,
+        vuln_report=vuln,
+    )
+
+    by_id = {r.resource_id: r for r in res.control_resources}
+    db = by_id["canais-db"]
+    assert db.eol_status == STATUS_EOL
+    assert db.recommended_upgrade == "16"
+    assert db.detected_technologies == "Amazon Linux 2, OpenSSL 1.1.1, PostgreSQL 12.14"
+    assert res.unmatched_pla_assets_count == 2
+
+

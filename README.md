@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-187%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-188%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -225,7 +225,7 @@ resources multicanais/
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
 │       ├── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
 │       └── vulnerability_excel.py # Geração do workbook de correlação de vulnerabilidades PLA (3 abas)
-├── tests/                         # Suite de testes unitários e de integração (187 testes)
+├── tests/                         # Suite de testes unitários e de integração (188 testes)
 │   ├── fixtures/
 │   │   ├── __init__.py
 │   │   └── pla_synthetic.py       # Gerador de planilhas PLA sintéticas (create_synthetic_pla_xlsx) para testes
@@ -1121,31 +1121,39 @@ Exemplo de saída esperada:
 ============================= test session starts =============================
 platform win32 -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
 rootdir: C:\Users\andre.luiz\Documents\github\resources multicanais
-collected 135 items
+collected 188 items
 
-tests/test_account_resolver.py ......                                    [  4%]
-tests/test_correlator.py .......                                         [  9%]
-tests/test_diagram_renderer.py ..........                                [ 17%]
+tests/test_account_resolver.py ......                                    [  3%]
+tests/test_consolidated_analyzer.py .....                                [  5%]
+tests/test_consolidated_exporters.py .....                               [  8%]
+tests/test_consolidated_models.py ..                                     [  9%]
+tests/test_correlator.py .......                                         [ 13%]
+tests/test_diagram_renderer.py ..........                                [ 18%]
 tests/test_docx_exporter.py ......                                       [ 21%]
-tests/test_e2e.py .............                                          [ 31%]
-tests/test_excel_exporter.py ..........                                  [ 38%]
-tests/test_finops.py .....                                               [ 42%]
-tests/test_finops_action_plan.py ....                                    [ 45%]
-tests/test_finops_analyzer.py ...                                        [ 47%]
-tests/test_finops_report_exporter.py ....                                [ 50%]
-tests/test_ingestion.py ........                                         [ 56%]
-tests/test_markdown_exporter.py .....                                    [ 60%]
-tests/test_models.py .....                                               [ 63%]
-tests/test_orphan_analyzer.py ...........                                [ 71%]
-tests/test_orphan_report_exporter.py ......                              [ 76%]
+tests/test_e2e.py ...............                                        [ 29%]
+tests/test_eol_catalog.py ..............                                 [ 37%]
+tests/test_excel_exporter.py ..........                                  [ 42%]
+tests/test_finops.py .....                                               [ 45%]
+tests/test_finops_action_plan.py ....                                    [ 47%]
+tests/test_finops_analyzer.py ...                                        [ 48%]
+tests/test_finops_report_exporter.py ....                                [ 51%]
+tests/test_ingestion.py ........                                         [ 55%]
+tests/test_markdown_exporter.py .....                                    [ 57%]
+tests/test_models.py .....                                               [ 60%]
+tests/test_modernization_analyzer.py ........                            [ 64%]
+tests/test_modernization_exporters.py ....                               [ 67%]
+tests/test_modernization_models.py ...                                   [ 68%]
+tests/test_orphan_analyzer.py ...........                                [ 74%]
+tests/test_orphan_report_exporter.py ......                              [ 77%]
 tests/test_topology_analyzer.py ......                                   [ 80%]
 tests/test_topology_models.py .                                          [ 81%]
-tests/test_topology_report_exporter.py .....                             [ 85%]
-tests/test_vulnerability_analyzer.py ...........                         [ 93%]
-tests/test_vulnerability_excel.py ....                                   [ 96%]
+tests/test_topology_report_exporter.py .....                             [ 84%]
+tests/test_version_extractors.py ..........                              [ 89%]
+tests/test_vulnerability_analyzer.py ...........                         [ 95%]
+tests/test_vulnerability_excel.py ....                                   [ 97%]
 tests/test_vulnerability_models.py .....                                 [100%]
 
-============================= 135 passed in 7.47s =============================
+============================= 188 passed in 37.51s =============================
 ```
 
 Para rodar apenas um arquivo de teste específico:

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from src.consolidated_models import (
     IMPACT_HIGH,
@@ -112,20 +112,24 @@ def _index_action_plan(
 
 def _index_modernization(
     modernization_analysis: ModernizationAnalysisResult,
-) -> Tuple[Dict[str, List[ModernizationFinding]], Dict[str, str]]:
-    """Indexa achados de modernização/EOL e itens de investigação manual."""
+) -> Tuple[Dict[str, List[ModernizationFinding]], Set[str]]:
+    """Indexa achados de modernização/EOL e itens de investigação manual por ARN e ID."""
     findings_idx: Dict[str, List[ModernizationFinding]] = defaultdict(list)
     for finding in modernization_analysis.findings:
+        keys: List[str] = []
         if _is_valid_key(finding.resource_arn):
-            findings_idx[finding.resource_arn].append(finding)
-        elif _is_valid_key(finding.resource_identifier):
-            findings_idx[finding.resource_identifier].append(finding)
+            keys.append(finding.resource_arn)
+        if _is_valid_key(finding.resource_identifier) and finding.resource_identifier not in keys:
+            keys.append(finding.resource_identifier)
+        for key in keys:
+            findings_idx[key].append(finding)
 
-    manual_idx: Dict[str, str] = {}
+    manual_idx: Set[str] = set()
     for item in modernization_analysis.manual_items:
-        key = item.resource_arn if _is_valid_key(item.resource_arn) else item.resource_identifier
-        if _is_valid_key(key):
-            manual_idx[key] = item.reason
+        if _is_valid_key(item.resource_arn):
+            manual_idx.add(item.resource_arn)
+        if _is_valid_key(item.resource_identifier):
+            manual_idx.add(item.resource_identifier)
     return findings_idx, manual_idx
 
 
@@ -138,7 +142,10 @@ def _index_vulnerabilities(
     matched_idx: Dict[str, List[AssetCorrelationSummary]] = defaultdict(list)
     unmatched_count = 0
     for asset in vuln_report.asset_summaries:
-        if asset.match_status == "Unmatched" or not _is_valid_key(asset.matched_resource_id):
+        if (
+            asset.match_status in {"Unmatched", "Não Localizado no Inventário"}
+            or not _is_valid_key(asset.matched_resource_id)
+        ):
             unmatched_count += 1
         else:
             matched_idx[asset.matched_resource_id].append(asset)
@@ -522,13 +529,25 @@ def build_consolidated_report(
             monthly_sav = 0.0
             annual_sav = 0.0
 
-        mod_findings = mod_findings_idx.get(rec.arn) or mod_findings_idx.get(rec.identifier) or []
+        mod_findings: List[ModernizationFinding] = []
+        seen_finding_ids: Set[int] = set()
+        for key in (rec.arn, rec.identifier):
+            if not _is_valid_key(key):
+                continue
+            for finding in mod_findings_idx.get(key, ()):
+                fid = id(finding)
+                if fid not in seen_finding_ids:
+                    seen_finding_ids.add(fid)
+                    mod_findings.append(finding)
+
         if mod_findings:
             worst = max(mod_findings, key=lambda f: STATUS_PRIORITY_RANK.get(f.eol_status, 0))
             eol_status = worst.eol_status
             detected_tech = ", ".join(dict.fromkeys(f"{f.product_display} {f.current_version}".strip() for f in mod_findings))
             rec_upgrade = worst.recommended_version or "-"
-        elif (rec.arn in mod_manual_idx) or (rec.identifier in mod_manual_idx):
+        elif (_is_valid_key(rec.arn) and rec.arn in mod_manual_idx) or (
+            _is_valid_key(rec.identifier) and rec.identifier in mod_manual_idx
+        ):
             eol_status = STATUS_INVESTIGATE
             detected_tech = "Não inferida"
             rec_upgrade = "Inventariar"
