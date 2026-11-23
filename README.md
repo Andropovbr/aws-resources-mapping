@@ -1,7 +1,7 @@
 # AWS Resource Mapping & FinOps Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-135%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-187%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-informational.svg)]()
 
@@ -31,6 +31,7 @@ A ferramenta opera em modelo **offline-first**, processando exportações CSV ge
 - [Topologia de Arquitetura de Aplicações e Governança (Ownership)](#topologia-de-arquitetura-de-aplicações-e-governança-ownership)
 - [Auditoria e Correlação de Vulnerabilidades (PLA)](#auditoria-e-correlação-de-vulnerabilidades-pla)
 - [Auditoria de Defasagem Tecnológica (EOL) e Modernização](#auditoria-de-defasagem-tecnológica-eol-e-modernização)
+- [Relatório Executivo Consolidado e Controle por Recurso](#relatório-executivo-consolidado-e-controle-por-recurso)
 - [Execução de Testes Automatizados](#execução-de-testes-automatizados)
 - [Licença e Governança](#licença-e-governança)
 
@@ -122,6 +123,11 @@ flowchart TD
     E & M --> VULN
     VULN --> VX["Planilha de Vulnerabilidades (.xlsx)<br/>(src/exporters/vulnerability_excel.py)"]
 
+    SNAP["Snapshots JSON + Catálogo EOL"] --> MOD["Auditoria EOL & Modernização<br/>(src/modernization_analyzer.py)"]
+    E & M & VULN --> MOD
+    MOD --> MR["Relatório Modernização (.md)<br/>(src/exporters/modernization_report.py)"]
+    MOD --> MX["Planilha Modernização (.xlsx)<br/>(src/exporters/modernization_excel.py)"]
+
     H & M & E --> AP["Compilador Plano de Ação FinOps<br/>(src/finops_action_plan.py)"]
     AP --> F
     AP --> F2["Planilha Plano de Ação FinOps (.xlsx)<br/>(src/exporters/excel.py)"]
@@ -131,19 +137,24 @@ flowchart TD
     R --> S["Relatório de Arquitetura de Aplicações (.md)<br/>(src/exporters/topology_report.py)"]
     R -.-> F
 
+    E & R & H & M & AP & MOD & VULN --> CONS["Consolidador Multi-Fonte<br/>(src/consolidated_analyzer.py)"]
+    CONS --> CR["Relatório Consolidado (.md)<br/>(src/exporters/consolidated_report.py)"]
+    CONS --> CE["Planilha de Controle (.xlsx)<br/>(src/exporters/consolidated_excel.py)"]
+
     F --> J["output/spreadsheets/<conta>/inventario_<conta>.xlsx"]
     F2 --> J2["output/spreadsheets/<conta>/plano_acao_finops_<conta>.xlsx"]
     VX --> J3["output/spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx"]
+    MX --> J4["output/spreadsheets/<conta>/relatorio_modernizacao_<conta>.xlsx"]
+    CE --> J5["output/spreadsheets/<conta>/controle_recursos_<conta>.xlsx"]
     G --> K["output/markdowns/<conta>/relatorio_<conta>.md"]
     I --> L["output/markdowns/<conta>/relatorio_oportunidades_finops_<conta>.md"]
     N --> O["output/markdowns/<conta>/relatorio_recursos_orfaos_<conta>.md"]
     S --> T["output/markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md"]
+    MR --> KM["output/markdowns/<conta>/relatorio_modernizacao_<conta>.md"]
+    CR --> KC["output/markdowns/<conta>/relatorio_consolidado_<conta>.md"]
 
-    K --> P["Conversor Word (.docx)<br/>(src/exporters/docx_report.py)"]
-    L --> P
-    O --> P
-    T --> P
-    P --> Q["output/docs/<conta>/relatorio_*.docx"]
+    K & L & O & T & KM & KC --> P["Conversor Word (.docx)<br/>(src/exporters/docx_report.py)"]
+    P --> Q["output/docs/<conta>/relatorio_*.docx<br/>(incl. relatorio_consolidado_<conta>.docx)"]
     P -.-> U["Renderizador de Diagramas<br/>(src/exporters/diagram_renderer.py)"]
     U -.-> V["output/diagrams/<conta>/*.png"]
 ```
@@ -167,23 +178,31 @@ resources multicanais/
 │   ├── spreadsheets/<conta>/      # Planilhas Excel geradas (.xlsx)
 │   │   ├── inventario_<conta>.xlsx
 │   │   ├── plano_acao_finops_<conta>.xlsx  # Planilha dedicada de Plano de Ação FinOps & Descarte
-│   │   └── relatorio_vulnerabilidades_<conta>.xlsx # Auditoria e correlação de vulnerabilidades PLA (3 abas)
+│   │   ├── relatorio_vulnerabilidades_<conta>.xlsx # Auditoria e correlação de vulnerabilidades PLA (3 abas)
+│   │   ├── relatorio_modernizacao_<conta>.xlsx     # Auditoria de defasagem tecnológica (EOL) e modernização
+│   │   └── controle_recursos_<conta>.xlsx          # Planilha consolidada de controle por recurso com dropdowns (4 abas)
 │   ├── markdowns/<conta>/         # Relatórios executivos e técnicos em Markdown (.md)
 │   │   ├── relatorio_<conta>.md
 │   │   ├── relatorio_oportunidades_finops_<conta>.md
 │   │   ├── relatorio_recursos_orfaos_<conta>.md
-│   │   └── relatorio_arquitetura_aplicacoes_<conta>.md
+│   │   ├── relatorio_arquitetura_aplicacoes_<conta>.md
+│   │   ├── relatorio_modernizacao_<conta>.md
+│   │   └── relatorio_consolidado_<conta>.md
 │   ├── docs/<conta>/              # Relatórios formatados para Word (.docx)
 │   │   ├── relatorio_<conta>.docx
 │   │   ├── relatorio_oportunidades_finops_<conta>.docx
 │   │   ├── relatorio_recursos_orfaos_<conta>.docx
-│   │   └── relatorio_arquitetura_aplicacoes_<conta>.docx
+│   │   ├── relatorio_arquitetura_aplicacoes_<conta>.docx
+│   │   ├── relatorio_modernizacao_<conta>.docx
+│   │   └── relatorio_consolidado_<conta>.docx
 │   └── diagrams/<conta>/          # Diagramas de arquitetura renderizados em imagem (.png)
 │       └── diagrama_arquitetura_<conta>_<app>.png
 ├── src/
 │   ├── __init__.py
 │   ├── main.py                    # Entrypoint CLI do pipeline
 │   ├── account_resolver.py        # Resolução e inferência de IDs e nomes de conta
+│   ├── consolidated_analyzer.py   # Consolidação multi-fonte de uso vs. remoção, risco, impacto e prioridade
+│   ├── consolidated_models.py     # Modelos e constantes canônicas do relatório consolidado e controle
 │   ├── models.py                  # Modelos de dados e Dataclasses
 │   ├── ingestion.py               # Leitura, parsing e deduplicação canônica
 │   ├── correlator.py              # Extração de tokens, agrupamento e topologia
@@ -196,6 +215,8 @@ resources multicanais/
 │   ├── vulnerability_analyzer.py  # Ingestão do PLA, filtro por conta e correlação em cascata
 │   └── exporters/
 │       ├── __init__.py
+│       ├── consolidated_excel.py  # Geração da planilha de controle consolidado por recurso com dropdowns
+│       ├── consolidated_report.py # Geração do relatório executivo consolidado em Markdown
 │       ├── diagram_renderer.py    # Compilação e renderização híbrida de diagramas Mermaid -> PNG (mmdc / Kroki / fallback)
 │       ├── excel.py               # Geração de workbooks Excel estilizados (Inventário completo e Plano de Ação autônomo)
 │       ├── finops_report.py       # Geração do relatório executivo de FinOps
@@ -204,11 +225,14 @@ resources multicanais/
 │       ├── topology_report.py     # Geração do relatório executivo/técnico de topologia com diagramas Mermaid
 │       ├── docx_report.py         # Conversão e estilização executiva em Word (.docx) com diagramas visuais
 │       └── vulnerability_excel.py # Geração do workbook de correlação de vulnerabilidades PLA (3 abas)
-├── tests/                         # Suite de testes unitários e de integração (135 testes)
+├── tests/                         # Suite de testes unitários e de integração (187 testes)
 │   ├── fixtures/
 │   │   ├── __init__.py
 │   │   └── pla_synthetic.py       # Gerador de planilhas PLA sintéticas (create_synthetic_pla_xlsx) para testes
 │   ├── test_account_resolver.py
+│   ├── test_consolidated_analyzer.py
+│   ├── test_consolidated_exporters.py
+│   ├── test_consolidated_models.py
 │   ├── test_correlator.py
 │   ├── test_diagram_renderer.py
 │   ├── test_docx_exporter.py
@@ -380,12 +404,14 @@ Após a execução, o pipeline entrega os seguintes artefatos estruturados na hi
 | `spreadsheets/<conta>/plano_acao_finops_<conta>.xlsx` | Planilha Excel | FinOps, Gestão & Squads | Planilha Executiva e Operacional de Plano de Ação FinOps com lista compilada de recursos (órfãos + oportunidades), ordenados por maior economia mensal (USD/mês), KPIs executivos no cabeçalho e colunas editáveis para governança da squad (*Decisão do Time*, *Responsável Técnico / Squad*, *Status da Ação*, *Observações & Justificativas*). |
 | `spreadsheets/<conta>/relatorio_vulnerabilidades_<conta>.xlsx` | Planilha Excel | Segurança da Informação, SecOps & Liderança Técnica | Planilha dedicada de Auditoria de Vulnerabilidades PLA composta por 3 abas:<br>• **Dashboard Executivo** (Cards de KPIs, distribuição percentual por Severidade GV, status de correlação no inventário, Top 10 vulnerabilidades e Top serviços AWS)<br>• **Correlação Inventário AWS** (Visão consolidada por ativo único com 18 colunas, severidade máxima, ativos expostos e responsáveis técnicos)<br>• **Vulnerabilidades Detalhadas** (Todas as ocorrências individuais da conta preservando as 52 colunas oficiais do PLA enriquecidas com 5 colunas analíticas no início da tabela). |
 | `spreadsheets/<conta>/relatorio_modernizacao_<conta>.xlsx` | Planilha Excel | Arquitetura, Engenharia, SRE & Liderança Técnica | Planilha de Auditoria de Defasagem Tecnológica (EOL) e Modernização composta por até 4 abas:<br>• **Resumo Executivo** (Cards de KPIs e distribuição por status EOL)<br>• **Componentes e Versões** (Matriz consolidada com versão atual, data EOL, alvo recomendado LTS/Política, versão estável posterior, caminho de upgrade e sobreposição com recursos órfãos)<br>• **Investigação Manual** (Ativos sensíveis sem versão inferida associados a playbooks `PLAY-MOD-*`)<br>• **Pacotes SO (PLA)** *(condicional, quando houver pacotes secundários via PLA)* (Agrupamento de pacotes vulneráveis do sistema operacional detectados via PLA). |
+| `spreadsheets/<conta>/controle_recursos_<conta>.xlsx` | Planilha Excel | Squads, Arquitetura, FinOps, SecOps & Diretoria | Planilha de Controle Consolidado por Recurso para governança operacional e validação com equipes, composta por 4 abas:<br>• **Dashboard Executivo** (Cards de KPI e fórmulas dinâmicas `COUNTIF`/`COUNTA` acompanhando o % validado com as equipes)<br>• **Controle de Recursos** (24 colunas unificando inventário, topologia/squad, status de uso vs. remoção, prioridade P1–P4, risco, impacto, economia mensal, EOL, PLA e colunas editáveis com dropdowns de validação: `Validado com a Equipe?` [`Sim`/`Não`] e `Decisão Final`)<br>• **Recomendações Priorizadas** (Iniciativas consolidadas ordenadas por prioridade, risco e economia)<br>• **Governança Corporativa** (Baseline segregado de segurança/auditoria). |
 | `markdowns/<conta>/relatorio_<conta>.md` | Markdown | Liderança Técnica & Arquitetura | Relatório técnico com sumário executivo, tabela de topologia por aplicação, distribuição geográfica de recursos e catálogo de cargas de computação. |
 | `markdowns/<conta>/relatorio_oportunidades_finops_<conta>.md` | Markdown | FinOps, Gestão & Diretoria | Relatório executivo com scorecards de economia estimada (mensal e anual), matriz de priorização (*Quick Wins* vs. *Projetos Estruturais*), detalhamento por pilar e playbooks copiáveis do AWS CLI. |
 | `markdowns/<conta>/relatorio_recursos_orfaos_<conta>.md` | Markdown | SRE, DevOps & Infraestrutura | Relatório executivo de higienização de nuvem contendo Scorecard de desperdício mensal e anualizado, matriz de esforço x impacto, tabelas de recursos órfãos segregadas pelos 5 domínios e playbooks operacionais executáveis em Bash/AWS CLI (Playbooks 1 a 9). |
 | `markdowns/<conta>/relatorio_arquitetura_aplicacoes_<conta>.md` | Markdown | Arquitetura, Liderança Técnica & Squads | Relatório executivo e técnico de arquitetura com scorecard de cobertura de governança, matriz consolidada de squads/owners/criticidade, diagramas visuais Mermaid (`flowchart LR`) por aplicação e matriz de dependências upstream/downstream. |
 | `markdowns/<conta>/relatorio_modernizacao_<conta>.md` | Markdown | Arquitetura, Engenharia & Gestão | Relatório consultivo de defasagem tecnológica (EOL) e caminhos de modernização, incluindo status da coleta EOL, divergências entre fontes, matriz de componentes, ativos pendentes de investigação e playbooks de coleta AWS CLI. |
-| `docs/<conta>/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 5 relatórios executivos e técnicos salvos na subpasta `output/docs/<conta>/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos, Topologia de Arquitetura e Modernização/EOL), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
+| `markdowns/<conta>/relatorio_consolidado_<conta>.md` | Markdown | Diretoria, Arquitetura, FinOps, SecOps & Squads | Relatório Executivo Consolidado de Discovery & Governança com scorecard unificado, separação explícita entre recursos em uso vs. elegíveis para remoção/desativação, recomendações priorizadas (P1–P4) por risco/impacto/economia e guia de validação com squads. |
+| `docs/<conta>/relatorio_*.docx` | Documento Word (.docx) | Gestão, Chamados & E-mails | Versões formatadas em `.docx` de todos os 6 relatórios executivos e técnicos salvos na subpasta `output/docs/<conta>/` (Inventário Técnico, Oportunidades FinOps, Recursos Órfãos, Topologia de Arquitetura, Modernização/EOL e Relatório Consolidado de Discovery `relatorio_consolidado_<conta>.docx`), com tabelas estilizadas, títulos corporativos e diagramas de arquitetura incorporados visualmente como imagens em alta resolução centralizadas com legendas padronizadas (utilizando motor híbrido de resolução: local `mmdc` ➔ Kroki / Mermaid.ink via `urllib` ➔ fallback textual gracioso). |
 | `diagrams/<conta>/diagrama_arquitetura_<conta>_<app>.png` | Imagem PNG | Arquitetura, Wikis & Diretoria | Imagens em PNG de alta resolução dos fluxos e topologias de arquitetura por aplicação, prontas para inclusão em apresentações executivas (PowerPoint), documentações corporativas (Confluence/Notion) ou anexos em chamados técnicos. |
 
 ---
@@ -1045,6 +1071,38 @@ O extrator (`src/version_extractors.py`) consolida sinais de versão a partir de
 - `output/markdowns/<conta>/relatorio_modernizacao_<conta>.md`: Relatório consultivo em Markdown com resumo executivo, avisos de fallback, matriz de componentes e caminhos de atualização, divergências entre fontes, pendências manuais e playbooks `PLAY-MOD-*` copiáveis em AWS CLI.
 - `output/docs/<conta>/relatorio_modernizacao_<conta>.docx`: Versão corporativa formatada em Word (.docx).
 - `output/spreadsheets/<conta>/relatorio_modernizacao_<conta>.xlsx`: Workbook Excel estilizado com até 4 abas: **Resumo Executivo**, **Componentes e Versões**, **Investigação Manual** e (condicional, quando houver pacotes secundários via PLA) **Pacotes SO (PLA)**.
+
+---
+
+## Relatório Executivo Consolidado e Controle por Recurso
+
+Para oferecer uma visão única de tomada de decisão sem precisar cruzar manualmente diversas planilhas e relatórios especialistas, o pipeline executa uma camada final de consolidação multi-fonte através de `src/consolidated_analyzer.py` (`build_consolidated_report`) e `src/consolidated_models.py`, com exportação executiva e operacional via `src/exporters/consolidated_report.py` e `src/exporters/consolidated_excel.py`.
+
+### 1. Consolidação Multi-Fonte e Separação Uso vs. Remoção
+
+Cada recurso canônico do inventário (`InventoryReportData`) é correlacionado com Topologia & Ownership, Plano de Ação FinOps (`action_plan`, garantindo ausência de dupla contagem de economia), Auditoria de Órfãos, Modernização/EOL e (quando informado via `--vulnerabilities-file`) Correlação PLA, recebendo uma classificação única de uso:
+
+- **`Pode Ser Removido (Confirmado Órfão)`**: Comprovação direta no inventário de ausência de dependências ativas.
+- **`Candidato a Remoção / Desativação`**: Forte evidência de ociosidade ou nomenclatura temporária (`teste`, `tmp`, `poc`), sujeito à validação do playbook correspondente.
+- **`Em Uso - Requer Ação`**: Recurso ativo em operação com ação recomendada de otimização FinOps, upgrade/investigação de versão EOL ou remediação de vulnerabilidades PLA (`Média` ou superior).
+- **`Em Uso (Saudável)`**: Recurso ativo sem pendências críticas identificadas nas frentes analisadas.
+- **`Governança Corporativa (Baseline)`**: Recursos mandatórios de segurança/auditoria segregados na aba própria para não poluir a fila de validação das squads.
+
+### 2. Matriz de Prioridade, Risco e Impacto
+
+- **Prioridade (`P1 - Imediata` a `P4 - Baixa`):** Calculada a partir da combinação de risco, impacto, confirmação de recurso órfão e sobreposição entre ociosidade e risco de segurança/EOL (`has_orphan_risk_overlap` — *Quick Win Duplo*, onde remover o recurso elimina custo e risco simultaneamente).
+- **Risco (`Crítico`, `Alto`, `Médio`, `Baixo`):** Considera severidade de vulnerabilidades PLA (`Crítica`, `Alta`, `Média`), status EOL vencido/iminente, criticidade da aplicação (`Alta`/`Crítica`/`Tier 1`) e exposição de superfície de rede em recursos candidatos a remoção.
+- **Impacto (`Alto`, `Médio`, `Baixo`):** Pondera economia mensal estimada, categoria de impacto FinOps (`Alto`/`Médio`), criticidade da aplicação e status de uso.
+
+### 3. Entregáveis Consolidados Gerados
+
+- `output/markdowns/<conta>/relatorio_consolidado_<conta>.md`: Relatório executivo consolidado em Markdown contendo escopo e fontes consolidadas, scorecard executivo unificado, separação entre recursos em uso por aplicação/squad e elegíveis para remoção/desativação, recomendações priorizadas (P1–P4) e guia de validação.
+- `output/docs/<conta>/relatorio_consolidado_<conta>.docx`: Versão corporativa formatada em Word (`.docx`) gerada via `convert_markdown_to_docx`.
+- `output/spreadsheets/<conta>/controle_recursos_<conta>.xlsx`: Planilha de controle operacional com 4 abas:
+  1. **`Dashboard Executivo`**: Cartões de KPI e tabela de acompanhamento dinâmico via fórmulas Excel (`COUNTIF`/`COUNTA`) para medir o percentual de validação com as equipes.
+  2. **`Controle de Recursos`**: Tabela de 24 colunas por recurso gerenciável, incluindo colunas editáveis com listas suspensas (*dropdowns*) nativas do Excel: **`Validado com a Equipe?`** (`Sim` / `Não`) e **`Decisão Final`** (`Pendente` / `Manter` / `Remover / Desativar` / `Otimizar / Modernizar`).
+  3. **`Recomendações Priorizadas`**: Iniciativas executivas consolidadas ordenadas por prioridade, risco e economia mensal/anual.
+  4. **`Governança Corporativa`**: Listagem segregada dos componentes de baseline organizacional.
 
 ---
 

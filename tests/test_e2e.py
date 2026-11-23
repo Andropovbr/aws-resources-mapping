@@ -13,7 +13,19 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     
     out_dir = tmp_path / "output"
     
-    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path, mod_md_path, mod_excel_path = run_pipeline(
+    (
+        excel_path,
+        md_path,
+        finops_path,
+        orphan_path,
+        topology_path,
+        action_plan_path,
+        vuln_excel_path,
+        mod_md_path,
+        mod_excel_path,
+        cons_md_path,
+        cons_excel_path,
+    ) = run_pipeline(
         input_dir=str(tmp_path),
         output_dir=str(out_dir),
         account="testaccount",
@@ -71,6 +83,15 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     assert (docs_dir / "relatorio_arquitetura_aplicacoes_testaccount.docx").exists()
     assert (docs_dir / "relatorio_modernizacao_testaccount.docx").exists()
     assert (out_dir / "diagrams" / "testaccount").exists()
+
+    assert Path(cons_md_path).exists()
+    assert Path(cons_md_path).name == "relatorio_consolidado_testaccount.md"
+    assert Path(cons_excel_path).exists()
+    assert Path(cons_excel_path).name == "controle_recursos_testaccount.xlsx"
+    assert (docs_dir / "relatorio_consolidado_testaccount.docx").exists()
+    cons_wb = openpyxl.load_workbook(cons_excel_path)
+    assert "Controle de Recursos" in cons_wb.sheetnames
+    assert len(list(cons_wb["Controle de Recursos"].data_validations.dataValidation)) == 2
 
 def test_run_pipeline_empty_dir_raises_error(tmp_path: Path):
     out_dir = tmp_path / "output"
@@ -195,11 +216,13 @@ def test_pipeline_e2e_includes_topology(tmp_path: Path):
 
     out_dir = tmp_path / "output"
     res = run_pipeline(input_dir=str(tmp_path), output_dir=str(out_dir), offline_eol=True)
-    assert len(res) == 9
-    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path, mod_md_path, mod_excel_path = res
+    assert len(res) == 11
+    excel_path, md_path, finops_path, orphan_path, topology_path, action_plan_path, vuln_excel_path, mod_md_path, mod_excel_path, cons_md_path, cons_excel_path = res
     assert vuln_excel_path is None
     assert Path(mod_md_path).exists()
     assert Path(mod_excel_path).exists()
+    assert Path(cons_md_path).exists()
+    assert Path(cons_excel_path).exists()
 
     assert Path(topology_path).exists()
     assert Path(action_plan_path).exists()
@@ -339,6 +362,12 @@ def test_main_cli_with_vulnerabilities_file_single_account(tmp_path: Path, monke
     assert vuln_report.exists()
     wb = openpyxl.load_workbook(vuln_report)
     assert wb["Dashboard Executivo"]["A4"].value == 1  # Somente V-DEV-99
+
+    cons_md = out_dir / "markdowns" / "multicanais-dev" / "relatorio_consolidado_multicanais-dev.md"
+    cons_xlsx = out_dir / "spreadsheets" / "multicanais-dev" / "controle_recursos_multicanais-dev.xlsx"
+    assert cons_md.exists()
+    assert cons_xlsx.exists()
+    assert "PLA incluída" in cons_md.read_text(encoding="utf-8")
 
 
 def test_main_cli_multi_account_with_vulnerabilities(tmp_path: Path, monkeypatch):
@@ -518,7 +547,7 @@ def test_run_pipeline_online_eol_fallback_warning(tmp_path: Path, monkeypatch):
         no_diagram_images=True,
         offline_eol=False,
     )
-    assert len(res) == 9
+    assert len(res) == 11
     mod_md_path = Path(res[7])
     assert mod_md_path.is_file()
     md_text = mod_md_path.read_text(encoding="utf-8")

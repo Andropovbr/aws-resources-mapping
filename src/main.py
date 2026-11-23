@@ -19,12 +19,15 @@ from src.exporters.docx_report import convert_markdown_to_docx
 from src.exporters.vulnerability_excel import generate_vulnerability_workbook
 from src.exporters.modernization_report import export_modernization_report_markdown
 from src.exporters.modernization_excel import generate_modernization_workbook
+from src.exporters.consolidated_report import export_consolidated_report_markdown
+from src.exporters.consolidated_excel import generate_consolidated_workbook
 from src.models import InventoryReportData
 from src.account_resolver import resolve_account_info
 from src.finops_action_plan import build_finops_action_plan
 from src.eol_catalog import load_eol_catalog
 from src.modernization_analyzer import analyze_modernization
 from src.modernization_models import EolCatalog
+from src.consolidated_analyzer import build_consolidated_report
 from src.version_extractors import extract_version_signals
 from src.vulnerability_analyzer import (
     correlate_account_vulnerabilities,
@@ -58,7 +61,7 @@ def run_pipeline(
     offline_eol: bool = False,
     eol_policy: str = "",
     preloaded_eol_catalog: Optional[EolCatalog] = None,
-) -> Tuple[str, str, str, str, str, str, Optional[str], str, str]:
+) -> Tuple[str, str, str, str, str, str, Optional[str], str, str, str, str]:
     print(f"[*] Lendo e desduplicando CSVs em: {input_dir}")
     resources = load_and_deduplicate_csvs(input_dir)
     print(f"[+] Total de recursos canônicos consolidados: {len(resources)}")
@@ -197,6 +200,25 @@ def run_pipeline(
     print(f"[*] Gerando relatório executivo Markdown: {md_file}")
     generate_markdown_report(report_data, md_file)
 
+    # 10. Relatório Consolidado de Discovery e Planilha de Controle
+    print("[*] Consolidando achados de discovery e planilha de controle por recurso...")
+    consolidated_report = build_consolidated_report(
+        report_data=report_data,
+        topology_analysis=topology_analysis,
+        finops_analysis=finops_analysis,
+        orphan_analysis=orphan_analysis,
+        action_plan=action_plan,
+        modernization_analysis=modernization_analysis,
+        vuln_report=vuln_report_obj,
+    )
+    consolidated_md_path = str(markdowns_dir / f"relatorio_consolidado_{clean_account_name}.md")
+    consolidated_excel_file = str(spreadsheets_dir / f"controle_recursos_{clean_account_name}.xlsx")
+    consolidated_docx = str(docs_dir / f"relatorio_consolidado_{clean_account_name}.docx")
+    export_consolidated_report_markdown(consolidated_report, consolidated_md_path)
+    print(f"[OK] Relatório executivo consolidado gerado: {consolidated_md_path}")
+    generate_consolidated_workbook(consolidated_report, consolidated_excel_file)
+    print(f"[OK] Planilha de controle consolidado gerada: {consolidated_excel_file}")
+
     # 7. Exportação em Formato Word (.docx) na subpasta docs/
     tech_docx = str(docs_dir / f"relatorio_{clean_account_name}.docx")
     finops_docx = str(docs_dir / f"relatorio_oportunidades_finops_{clean_account_name}.docx")
@@ -234,6 +256,12 @@ def run_pipeline(
         diagrams_dir=str(diagrams_dir),
         allow_web_diagrams=not no_diagram_images,
     )
+    convert_markdown_to_docx(
+        consolidated_md_path,
+        consolidated_docx,
+        diagrams_dir=str(diagrams_dir),
+        allow_web_diagrams=not no_diagram_images,
+    )
     print(f"[OK] Documentos Word (.docx) gerados com sucesso na pasta: {docs_dir}")
 
     print("[✓] Processamento concluído com sucesso!")
@@ -247,6 +275,8 @@ def run_pipeline(
         vuln_excel_file,
         modernization_md_path,
         modernization_excel_file,
+        consolidated_md_path,
+        consolidated_excel_file,
     )
 
 
