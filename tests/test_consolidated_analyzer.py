@@ -483,3 +483,74 @@ def test_build_consolidated_report_handles_manual_investigation_status():
     assert s3.impact_level == IMPACT_HIGH
     assert s3.priority == PRIORITY_P2
     assert "Inventariar versão (SO/Runtime)" in s3.recommended_action
+
+
+def test_build_consolidated_report_medium_pla_vulnerability_routes_to_security_theme():
+    report_data, topo, finops, orphan, action_plan, mod, vuln = _make_base_inputs()
+    r_med = ResourceRecord(
+        identifier="i-active-med-vuln",
+        arn="arn:aws:ec2:us-east-1:123456789012:instance/i-active-med-vuln",
+        resource_type="ec2:instance",
+        region="us-east-1",
+        aws_account="123456789012",
+        service="ec2",
+        resource_name="app-worker-med",
+        macro_domain="Aplicação",
+        inferred_app="Backoffice",
+        finops_suggestion="Manter (Em Operação)",
+        finops_cost_impact="Baixo/Zero",
+    )
+    report_data.all_resources.append(r_med)
+    report_data.total_resources = len(report_data.all_resources)
+    vuln.asset_summaries.append(
+        AssetCorrelationSummary(
+            asset_key="i-active-med-vuln",
+            asset_display_name="app-worker-med",
+            asset_id_pla="i-active-med-vuln",
+            match_status="Matched (ID)",
+            matched_resource_id="i-active-med-vuln",
+            matched_service="ec2",
+            matched_resource_type="ec2:instance",
+            matched_region="us-east-1",
+            matched_app="Backoffice",
+            is_orphan_candidate=False,
+            exposed_asset=False,
+            ports=[],
+            total_vulnerabilities=2,
+            max_severity="Média",
+            critical_count=0,
+            high_count=0,
+            sla_breached_count=0,
+            top_cves=["CVE-2024-9999"],
+            support_owner="AppOps",
+        )
+    )
+
+    res = build_consolidated_report(
+        report_data=report_data,
+        topology_analysis=topo,
+        finops_analysis=finops,
+        orphan_analysis=orphan,
+        action_plan=action_plan,
+        modernization_analysis=mod,
+        vuln_report=vuln,
+    )
+
+    by_id = {r.resource_id: r for r in res.control_resources}
+    med_rec = by_id["i-active-med-vuln"]
+    assert med_rec.usage_status == USAGE_ACTIVE_ACTION
+    assert med_rec.risk_level == RISK_MEDIUM
+    assert med_rec.impact_level == IMPACT_MEDIUM
+    assert med_rec.priority == PRIORITY_P3
+    assert "Remediar Vuln. PLA (Média)" in med_rec.recommended_action
+
+    sec_recs = [
+        rec
+        for rec in res.recommendations
+        if "i-active-med-vuln" in rec.sample_resources
+    ]
+    assert len(sec_recs) == 1
+    assert sec_recs[0].theme == "Segurança & Vulnerabilidades"
+    assert sec_recs[0].reference_report == "relatorio_vulnerabilidades"
+    assert sec_recs[0].priority == PRIORITY_P3
+

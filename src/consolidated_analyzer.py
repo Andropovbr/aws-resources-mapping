@@ -355,6 +355,12 @@ def _classify_recommendation_theme(rec: ConsolidatedResourceRecord) -> Tuple[str
             "Remediar vulnerabilidades Críticas/Altas (PLA) em ativos em uso",
             "relatorio_vulnerabilidades",
         )
+    if rec.vuln_count > 0 and severity_rank(rec.vuln_max_severity) >= severity_rank("Média"):
+        return (
+            "Segurança & Vulnerabilidades",
+            "Remediar vulnerabilidades Médias (PLA) em ativos em uso",
+            "relatorio_vulnerabilidades",
+        )
     if rec.eol_status in {STATUS_EOL, STATUS_EOL_SOON, STATUS_UPGRADE_RECOMMENDED, STATUS_INVESTIGATE}:
         return (
             "Modernização & EOL",
