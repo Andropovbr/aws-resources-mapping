@@ -126,3 +126,97 @@ def test_export_consolidated_report_markdown_empty_and_escaping(tmp_path: Path):
     assert "Desativar instância \\| antiga" in escaped_text
     assert "App1, App2, App3 (+1)" in escaped_text
     assert "None" not in escaped_text
+
+
+def test_generate_consolidated_workbook_sheets_formulas_and_dropdowns(tmp_path: Path):
+    import openpyxl
+    from src.exporters.consolidated_excel import EDITABLE_HEADER_FILL, generate_consolidated_workbook
+    from src.exporters.excel import HEADER_FILL
+
+    report_data, topo, finops, orphan, action_plan, mod, vuln = _make_base_inputs()
+    res = build_consolidated_report(
+        report_data, topo, finops, orphan, action_plan, mod, vuln_report=vuln
+    )
+    xlsx_path = tmp_path / "controle_recursos_dev.xlsx"
+    generate_consolidated_workbook(res, str(xlsx_path))
+
+    wb = openpyxl.load_workbook(xlsx_path)
+    assert wb.sheetnames == [
+        "Dashboard Executivo",
+        "Controle de Recursos",
+        "Recomendações Priorizadas",
+        "Governança Corporativa",
+    ]
+
+    ws_dash = wb["Dashboard Executivo"]
+    assert "COUNTIF('Controle de Recursos'!S2:S5" in str(ws_dash["E4"].value)
+    assert ws_dash["A1"].value.startswith("Controle Consolidado de Discovery")
+
+    ws_ctrl = wb["Controle de Recursos"]
+    headers = [ws_ctrl.cell(row=1, column=c).value for c in range(1, 25)]
+    assert headers[0] == "ID / Recurso"
+    assert headers[18] == "Validado com a Equipe?"   # Column S (19)
+    assert headers[19] == "Decisão Final"            # Column T (20)
+    assert headers[23] == "ARN"                      # Column X (24)
+    assert ws_ctrl.cell(row=2, column=19).value == "Não"
+    assert ws_ctrl.cell(row=2, column=20).value == "Pendente"
+    assert ws_ctrl.cell(row=1, column=19).fill.start_color.rgb == EDITABLE_HEADER_FILL.start_color.rgb
+    assert ws_ctrl.cell(row=1, column=23).fill.start_color.rgb == EDITABLE_HEADER_FILL.start_color.rgb
+    assert ws_ctrl.cell(row=1, column=24).fill.start_color.rgb == HEADER_FILL.start_color.rgb
+    assert ws_ctrl.freeze_panes == "A2"
+
+    dvs = list(ws_ctrl.data_validations.dataValidation)
+    formulas = {dv.formula1 for dv in dvs}
+    assert '"Sim,Não"' in formulas
+    assert '"Pendente,Manter,Remover / Desativar,Otimizar / Modernizar"' in formulas
+
+    ws_gov = wb["Governança Corporativa"]
+    assert ws_gov.cell(row=2, column=1).value == "AWSControlTowerRole"
+
+
+def test_generate_consolidated_workbook_empty_control_resources(tmp_path: Path):
+    import openpyxl
+    from src.consolidated_models import ConsolidatedReportResult
+    from src.exporters.consolidated_excel import generate_consolidated_workbook
+
+    empty_res = ConsolidatedReportResult(
+        account_id="123456789012",
+        account_name="empty-acct",
+        account_display="Conta empty-acct (123456789012)",
+        generated_at="2026-11-23 16:00",
+        pla_included=False,
+        total_canonical_resources=0,
+        governance_resources_count=0,
+        actionable_control_count=0,
+    )
+    xlsx_path = tmp_path / "controle_empty.xlsx"
+    generate_consolidated_workbook(empty_res, str(xlsx_path))
+
+    wb = openpyxl.load_workbook(xlsx_path)
+    ws_ctrl = wb["Controle de Recursos"]
+    assert len(list(ws_ctrl.data_validations.dataValidation)) == 0
+    ws_dash = wb["Dashboard Executivo"]
+    assert ws_dash["E4"].value == 0
+
+
+def test_generate_consolidated_workbook_without_pla(tmp_path: Path):
+    import openpyxl
+    from src.exporters.consolidated_excel import generate_consolidated_workbook
+
+    report_data, topo, finops, orphan, action_plan, mod, _ = _make_base_inputs()
+    res_no_pla = build_consolidated_report(
+        report_data, topo, finops, orphan, action_plan, mod, vuln_report=None
+    )
+    xlsx_path = tmp_path / "controle_no_pla.xlsx"
+    generate_consolidated_workbook(res_no_pla, str(xlsx_path))
+
+    wb = openpyxl.load_workbook(xlsx_path)
+    ws_dash = wb["Dashboard Executivo"]
+    assert "PLA Não Informado" in str(ws_dash["A2"].value)
+    for sheetname in wb.sheetnames:
+        ws = wb[sheetname]
+        for row in ws.iter_rows(values_only=True):
+            for val in row:
+                if val is not None:
+                    assert "None" not in str(val)
+
