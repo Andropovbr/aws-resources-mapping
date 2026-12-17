@@ -1,6 +1,7 @@
 import re
 from typing import List
 from src.models import ResourceRecord
+from src.orphan_analyzer import is_aws_managed_cache_default
 
 TEST_PATTERNS = [
     r"teste",
@@ -71,7 +72,13 @@ def evaluate_finops_rules(resources: List[ResourceRecord]) -> List[ResourceRecor
             continue
 
         # 6. Usuários e grupos de cache sem cluster
-        if svc_lower in ("memorydb", "elasticache") and res_type_lower != "cluster":
+        cache_kind = res_type_lower.split(":")[-1]
+        if svc_lower in ("memorydb", "elasticache") and is_aws_managed_cache_default(rec.identifier, rec.resource_name):
+            rec.finops_suggestion = "Manter (Padrão AWS)"
+            rec.finops_cost_impact = "Baixo/Zero"
+            rec.finops_rationale = "Usuário, ACL ou parameter group padrão criado e gerenciado pela AWS em cada região; não pode ser excluído e não gera custo."
+            continue
+        if svc_lower in ("memorydb", "elasticache") and cache_kind not in ("cluster", "replicationgroup", "serverlesscache"):
             rec.finops_suggestion = "Investigar (Possível Órfão / Ocioso)"
             rec.finops_cost_impact = "Baixo/Zero"
             rec.finops_rationale = "Configuração ou usuário residual de banco em memória sem cluster ativo associado."

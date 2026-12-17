@@ -44,9 +44,15 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
     main_regions = {"ca-central-1", "sa-east-1"}
     foreign_regions = {reg: count for reg, count in report_data.regions.items() if reg not in main_regions and reg != "global"}
     total_foreign = sum(foreign_regions.values())
+    # Recursos já estimados em oportunidades específicas (instâncias, ALBs, EIPs, snapshots, testes)
+    # não entram na estimativa de dispersão para evitar contagem dupla de economia.
+    _specific_keys = {
+        id(r) for r in ec2_instances + albs + rds_instances + eips + snapshots + test_resources
+    }
     foreign_actionable_resources = [
         r for r in resources
         if r.region not in main_regions and r.region != "global" and r.macro_domain != "Governança"
+        and id(r) not in _specific_keys
     ]
     if total_foreign > 0:
         foreign_actionable_count = len(foreign_actionable_resources)
@@ -57,7 +63,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             description=(
                 f"Foram identificados {total_foreign} recursos distribuídos em {len(foreign_regions)} regiões "
                 f"secundárias fora do núcleo do projeto ({', '.join(sorted(foreign_regions.keys())[:5])}...), "
-                f"sendo {foreign_actionable_count} recursos fora de governança/baseline corporativo. "
+                f"sendo {foreign_actionable_count} recursos fora de governança/baseline corporativo e não cobertos pelas demais oportunidades (base da estimativa). "
                 f"Em ambiente de desenvolvimento, isso indica testes residuais ou criação não intencional."
             ),
             evidence_status="[NECESSITA ANÁLISE]",
@@ -88,6 +94,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=estimated_savings,
             affected_resources_count=total_24x7,
             resource_identifiers=[r.identifier for r in ec2_instances + rds_instances],
+            resource_arns=[r.arn for r in ec2_instances + rds_instances],
             playbook_id="pb-dev-scheduling"
         ))
 
@@ -113,6 +120,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=alb_savings,
             affected_resources_count=len(albs),
             resource_identifiers=[r.identifier for r in albs],
+            resource_arns=[r.arn for r in albs],
             playbook_id="pb-alb-traffic"
         ))
 
@@ -132,6 +140,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=len(ec2_instances) * 20.0,
             affected_resources_count=len(ec2_instances),
             resource_identifiers=[r.identifier for r in ec2_instances],
+            resource_arns=[r.arn for r in ec2_instances],
             playbook_id="pb-ec2-rightsizing"
         ))
 
@@ -152,6 +161,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=eip_savings,
             affected_resources_count=len(eips),
             resource_identifiers=[r.identifier for r in eips],
+            resource_arns=[r.arn for r in eips],
             playbook_id=None
         ))
 
@@ -170,6 +180,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=len(snapshots) * 5.0,
             affected_resources_count=len(snapshots),
             resource_identifiers=[r.identifier for r in snapshots],
+            resource_arns=[r.arn for r in snapshots],
             playbook_id="pb-snapshots-cleanup"
         ))
 
@@ -188,6 +199,7 @@ def analyze_finops_opportunities(report_data: InventoryReportData) -> FinOpsAnal
             estimated_monthly_savings_usd=len(test_resources) * 8.0,
             affected_resources_count=len(test_resources),
             resource_identifiers=[r.identifier for r in test_resources],
+            resource_arns=[r.arn for r in test_resources],
             playbook_id=None
         ))
 

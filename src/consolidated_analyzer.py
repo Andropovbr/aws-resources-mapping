@@ -87,27 +87,44 @@ def _index_topology(
     return index
 
 
+def _resource_keys(arn: Optional[str], identifier: Optional[str], region: Optional[str]) -> List[str]:
+    """Chaves de correlação de um recurso: ARN (preferencial) e identificador + região."""
+    keys: List[str] = []
+    if _is_valid_key(arn):
+        keys.append(f"arn:{arn.strip().lower()}")
+    if _is_valid_key(identifier):
+        keys.append(f"id:{identifier.strip().lower()}|{(region or '').strip().lower()}")
+    return keys
+
+
 def _index_orphans(
     orphan_analysis: OrphanAnalysisResult,
 ) -> Dict[str, OrphanCandidate]:
-    """Indexa candidatos a recursos órfãos por identificador."""
+    """Indexa candidatos a recursos órfãos por ARN e por identificador + região."""
     index: Dict[str, OrphanCandidate] = {}
     for candidates in orphan_analysis.categories_breakdown.values():
         for cand in candidates:
-            if _is_valid_key(cand.resource_identifier):
-                index[cand.resource_identifier] = cand
+            for key in _resource_keys(getattr(cand, "resource_arn", ""), cand.resource_identifier, cand.region):
+                index[key] = cand
     return index
 
 
 def _index_action_plan(
     action_plan: List[FinOpsActionItem],
 ) -> Dict[str, List[FinOpsActionItem]]:
-    """Agrupa itens do plano de ação FinOps por ID de recurso."""
+    """Agrupa itens do plano de ação FinOps por ARN e por identificador + região."""
     index: Dict[str, List[FinOpsActionItem]] = defaultdict(list)
     for item in action_plan:
-        if _is_valid_key(item.resource_id):
-            index[item.resource_id].append(item)
+        for key in _resource_keys(getattr(item, "resource_arn", ""), item.resource_id, item.region):
+            index[key].append(item)
     return index
+
+
+def _lookup_first(index: Dict, keys: List[str]):
+    for key in keys:
+        if key in index:
+            return index[key]
+    return None
 
 
 def _index_modernization(
@@ -507,6 +524,7 @@ def build_consolidated_report(
 
     control_resources: List[ConsolidatedResourceRecord] = []
     governance_resources: List[ConsolidatedResourceRecord] = []
+    attributed_items: Set[int] = set()
 
     for rec in report_data.all_resources:
         comp = topo_idx.get(rec.arn) or topo_idx.get(rec.identifier)
@@ -515,8 +533,11 @@ def build_consolidated_report(
         app_crit = comp.criticality if comp and comp.criticality else "Padrão"
         arch_layer = comp.layer if comp and comp.layer else "-"
 
-        orphan_cand = orphan_idx.get(rec.identifier)
-        act_items = action_idx.get(rec.identifier, [])
+        rec_keys = _resource_keys(rec.arn, rec.identifier, rec.region)
+        orphan_cand = _lookup_first(orphan_idx, rec_keys)
+        act_items = _lookup_first(action_idx, rec_keys) or []
+        for item in act_items:
+            attributed_items.add(id(item))
 
         # Deduplicated savings: ActionPlan already incorporates OrphanAnalysis items
         if act_items:
@@ -683,8 +704,15 @@ def build_consolidated_report(
     recommendations = _build_recommendations(control_resources)
     app_summaries = _build_app_summaries(control_resources)
 
-    total_monthly = round(sum(r.monthly_savings_usd for r in control_resources), 2)
-    total_annual = round(sum(r.annual_savings_usd for r in control_resources), 2)
+    # Itens do plano sem recurso individual (ex.: dispersão regional agregada) também compõem o total,
+    # para que o consolidado bata com o Plano de Ação FinOps.
+    unattributed = [i for i in action_plan if id(i) not in attributed_items]
+    total_monthly = round(
+        sum(r.monthly_savings_usd for r in control_resources) + sum(i.monthly_savings_usd for i in unattributed), 2
+    )
+    total_annual = round(
+        sum(r.annual_savings_usd for r in control_resources) + sum(i.annual_savings_usd for i in unattributed), 2
+    )
     overlap_count = sum(1 for r in control_resources if r.has_orphan_risk_overlap)
 
     return ConsolidatedReportResult(

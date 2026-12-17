@@ -307,16 +307,17 @@ def analyze_application_topology(
     unassigned: List[TopologyComponent] = []
 
     # Cria índice rápido de recursos pertencentes a clusters de aplicações
+    # Chave por ARN (identificadores se repetem entre regiões); identificador só como fallback
     cluster_resource_map: Dict[str, str] = {}
     for cl in report_data.clusters:
         for r in cl.resources:
-            r_id = r.identifier or ""
-            if r_id:
-                cluster_resource_map[r_id] = cl.name
+            r_key = r.arn or r.identifier or ""
+            if r_key:
+                cluster_resource_map[r_key] = cl.name
 
     for rec in report_data.all_resources:
         rec_id = rec.identifier or ""
-        inferred_app = cluster_resource_map.get(rec_id, rec.inferred_app or "")
+        inferred_app = cluster_resource_map.get(rec.arn or rec_id, rec.inferred_app or "")
         layer = classify_layer(rec)
         squad, owner, crit = resolve_ownership(rec, catalog, inferred_app=inferred_app)
 
@@ -346,7 +347,7 @@ def analyze_application_topology(
 
     # Agrupa componentes por aplicação a partir dos clusters
     for cl in report_data.clusters:
-        cl_comps = [c for c in all_components if cluster_resource_map.get(c.id) == cl.name]
+        cl_comps = [c for c in all_components if cluster_resource_map.get(c.arn or c.id) == cl.name]
         if not cl_comps:
             continue
 

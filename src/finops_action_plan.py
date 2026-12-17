@@ -83,6 +83,113 @@ def _determine_priority(effort_level: Optional[str]) -> str:
         return "Médio"
 
 
+import re
+
+_PLACEHOLDER_RE = re.compile(r"<[a-z0-9-]+>")
+
+# Cabeçalhos de bloco usados nos playbooks multi-serviço ("# Para MemoryDB:", "# Para Snapshots RDS:" ...)
+_BLOCK_SERVICE_TOKENS = {
+    "ec2": ("ec2", "ebs"),
+    "rds": ("rds",),
+    "memorydb": ("memorydb",),
+    "elasticache": ("elasticache",),
+}
+
+ORPHAN_CANDIDATE_ACTION = "Validar Ociosidade / Remover se não utilizado"
+
+
+def _resource_key(arn: Optional[str], identifier: Optional[str], region: Optional[str]) -> str:
+    """Chave única de recurso: ARN quando existir; senão identificador + região."""
+    arn = (arn or "").strip()
+    if arn and arn != "-":
+        return arn.lower()
+    return f"{(identifier or '').strip().lower()}|{(region or '').strip().lower()}"
+
+
+def _placeholders_for(resource_type: str, identifier: str, arn: str) -> Dict[str, str]:
+    """Mapeia os placeholders de playbook válidos para o tipo do recurso."""
+    rtype = (resource_type or "").lower()
+    kind = rtype.split(":", 1)[-1]
+    values: Dict[str, str] = {}
+    if not identifier:
+        return values
+    if "volume" in kind:
+        values["<vol-id>"] = identifier
+        values["<volume-id>"] = identifier
+    elif "snapshot" in kind:
+        values["<snapshot-id>"] = identifier
+    elif "elastic-ip" in kind or kind == "eip":
+        values["<alloc-id>"] = identifier
+    elif "network-interface" in kind or kind == "eni":
+        values["<eni-id>"] = identifier
+    elif "security-group" in kind:
+        values["<sg-id>"] = identifier
+    elif "loadbalancer" in kind:
+        if arn:
+            values["<alb-arn>"] = arn
+    elif "targetgroup" in kind:
+        if arn:
+            values["<tg-arn>"] = arn
+    elif rtype == "memorydb:user":
+        values["<user-name>"] = identifier
+    elif rtype == "memorydb:acl":
+        values["<acl-name>"] = identifier
+    elif rtype == "elasticache:user":
+        values["<user-id>"] = identifier
+    elif rtype.startswith("acm:"):
+        if arn:
+            values["<cert-arn>"] = arn
+    elif "log-group" in kind:
+        values["<log-group-name>"] = identifier
+    return values
+
+
+def _filter_service_blocks(cmd: str, service: str) -> str:
+    """Em playbooks com blocos '# Para <Serviço>:', mantém apenas o bloco do serviço do recurso."""
+    blocks = [b for b in cmd.split("\n\n") if b.strip()]
+    if len(blocks) < 2 or not all(b.lstrip().startswith("# Para") for b in blocks):
+        return cmd
+    tokens = _BLOCK_SERVICE_TOKENS.get((service or "").lower())
+    if not tokens:
+        return cmd
+    kept = [b for b in blocks if any(t in b.splitlines()[0].lower() for t in tokens)]
+    return "\n\n".join(kept) if kept else cmd
+
+
+def _render_command(cmd: str, service: str, region: str, values: Dict[str, str]) -> str:
+    """Substitui placeholders e descarta comandos que ainda dependam de valores desconhecidos.
+
+    Retorna string vazia se nenhum comando executável restar (o chamador usa então outro playbook).
+    """
+    if not cmd:
+        return ""
+    cmd = _filter_service_blocks(cmd, service)
+    for ph, val in values.items():
+        cmd = cmd.replace(ph, val)
+    if region and region != "-":
+        cmd = cmd.replace("<region>", region)
+
+    kept_lines: List[str] = []
+    for line in cmd.split("\n"):
+        if line.lstrip().startswith("#") or not line.strip():
+            kept_lines.append(line)
+            continue
+        parts = [p for p in line.split(" && ") if not _PLACEHOLDER_RE.search(p)]
+        if parts:
+            kept_lines.append(" && ".join(parts))
+    if not any(l.strip() and not l.lstrip().startswith("#") for l in kept_lines):
+        return ""
+    # Remove comentários que ficaram sem comando logo abaixo
+    result: List[str] = []
+    for idx, line in enumerate(kept_lines):
+        if line.lstrip().startswith("#"):
+            nxt = next((l for l in kept_lines[idx + 1:] if l.strip()), "")
+            if not nxt or nxt.lstrip().startswith("#"):
+                continue
+        result.append(line)
+    return "\n".join(result).strip()
+
+
 def build_finops_action_plan(
     finops_analysis: FinOpsAnalysisResult,
     orphan_analysis: OrphanAnalysisResult,
@@ -96,14 +203,25 @@ def build_finops_action_plan(
     """
     raw_items: List[FinOpsActionItem] = []
 
-    # 1. Indexação O(1) do inventário completo por identifier e ARN
-    inv_by_id: Dict[str, ResourceRecord] = {}
+    # 1. Indexação do inventário: por ARN (inequívoco) e por identificador apenas quando único
+    inv_by_arn: Dict[str, ResourceRecord] = {}
+    inv_by_id_all: Dict[str, List[ResourceRecord]] = {}
     if inventory and inventory.all_resources:
         for res in inventory.all_resources:
-            if res.identifier:
-                inv_by_id[res.identifier] = res
             if res.arn:
-                inv_by_id[res.arn] = res
+                inv_by_arn[res.arn] = res
+            if res.identifier:
+                inv_by_id_all.setdefault(res.identifier, []).append(res)
+
+    def _lookup(arn: Optional[str], identifier: Optional[str], region: Optional[str] = None) -> Optional[ResourceRecord]:
+        if arn and arn in inv_by_arn:
+            return inv_by_arn[arn]
+        matches = inv_by_id_all.get(identifier or "", [])
+        if region and region != "-":
+            regional = [m for m in matches if m.region == region]
+            if len(regional) == 1:
+                return regional[0]
+        return matches[0] if len(matches) == 1 else None
 
     # 2. Mapeamento de Playbooks de Órfãos
     orphan_pb_map = {}
@@ -115,7 +233,8 @@ def build_finops_action_plan(
     if orphan_analysis and orphan_analysis.categories_breakdown:
         for category, candidates in orphan_analysis.categories_breakdown.items():
             for cand in candidates:
-                rec = inv_by_id.get(cand.resource_identifier)
+                rec = _lookup(getattr(cand, "resource_arn", ""), cand.resource_identifier, cand.region)
+                cand_arn = getattr(cand, "resource_arn", "") or (rec.arn if rec else "")
 
                 # Resolução de metadados enriquecidos
                 res_name = (
@@ -143,34 +262,30 @@ def build_finops_action_plan(
                     else "Não Identificado"
                 )
 
-                # Resolução de comando do playbook
-                cmd = ""
+                # Candidatos (não confirmados) recebem o comando de INSPEÇÃO e ação de validação;
+                # o comando destrutivo só é sugerido para órfãos confirmados.
+                is_candidate = "CANDIDATO" in (cand.status or "").upper()
+                inspection_cmd = ""
+                cleanup_cmd = ""
                 pb = orphan_pb_map.get(cand.playbook_id)
                 if pb:
-                    cmd = pb.safe_cleanup_cli_command or pb.inspection_cli_command or ""
+                    inspection_cmd = pb.inspection_cli_command or ""
+                    cleanup_cmd = pb.safe_cleanup_cli_command or ""
                 elif cand.playbook_id in PLAYBOOK_DEFINITIONS:
                     pb_def = PLAYBOOK_DEFINITIONS[cand.playbook_id]
-                    cmd = (
-                        pb_def.get("safe_cleanup_cli_command")
-                        or pb_def.get("inspection_cli_command")
-                        or ""
-                    )
+                    inspection_cmd = pb_def.get("inspection_cli_command") or ""
+                    cleanup_cmd = pb_def.get("safe_cleanup_cli_command") or ""
 
-                if cand.resource_identifier and cmd:
-                    cmd = (
-                        cmd.replace("<vol-id>", cand.resource_identifier)
-                        .replace("<volume-id>", cand.resource_identifier)
-                        .replace("<alloc-id>", cand.resource_identifier)
-                        .replace("<eni-id>", cand.resource_identifier)
-                        .replace("<sg-id>", cand.resource_identifier)
-                        .replace("<snapshot-id>", cand.resource_identifier)
-                        .replace("<alb-arn>", cand.resource_identifier)
-                        .replace("<tg-arn>", cand.resource_identifier)
-                        .replace("<user-name>", cand.resource_identifier)
-                        .replace("<user-id>", cand.resource_identifier)
-                    )
-                if region and region != "-" and cmd:
-                    cmd = cmd.replace("<region>", region)
+                values = _placeholders_for(cand.resource_type, cand.resource_identifier, cand_arn)
+                # Candidato nunca recebe comando destrutivo, nem como fallback
+                ordered = [inspection_cmd] if is_candidate else [cleanup_cmd, inspection_cmd]
+                cmd = ""
+                for template in ordered:
+                    cmd = _render_command(template, service, region, values)
+                    if cmd:
+                        break
+                if not cmd:
+                    cmd = next((t for t in ordered if t), "")
 
                 waste_monthly = round(float(cand.estimated_monthly_waste_usd or 0.0), 2)
                 waste_annual = round(waste_monthly * 12.0, 2)
@@ -183,12 +298,13 @@ def build_finops_action_plan(
                         region=region,
                         inferred_app=inferred_app,
                         category="Recurso Órfão / Desperdício",
-                        recommended_action="Excluir / Decomissionar",
-                        priority="Quick Win (Baixo Esforço)",
+                        recommended_action=ORPHAN_CANDIDATE_ACTION if is_candidate else "Excluir / Decomissionar",
+                        priority="Médio" if is_candidate else "Quick Win (Baixo Esforço)",
                         monthly_savings_usd=waste_monthly,
                         annual_savings_usd=waste_annual,
                         rationale=cand.confidence_rationale,
                         playbook_command=cmd,
+                        resource_arn=cand_arn,
                     )
                 )
 
@@ -220,8 +336,13 @@ def build_finops_action_plan(
                 each_savings = round(total_savings / n_res, 2) if n_res > 0 else 0.0
                 each_annual = round(each_savings * 12.0, 2)
 
+                arn_by_id: Dict[str, str] = {}
+                for idx, rid in enumerate(opp.resource_identifiers):
+                    if idx < len(opp.resource_arns or []) and opp.resource_arns[idx]:
+                        arn_by_id.setdefault(rid, opp.resource_arns[idx])
+
                 for res_id in unique_res_ids:
-                    rec = inv_by_id.get(res_id)
+                    rec = _lookup(arn_by_id.get(res_id), res_id)
                     if rec:
                         res_name = rec.resource_name
                         service = rec.service
@@ -256,6 +377,7 @@ def build_finops_action_plan(
                             annual_savings_usd=each_annual,
                             rationale=opp.description or opp.title,
                             playbook_command=item_cmd,
+                            resource_arn=(rec.arn if rec else arn_by_id.get(res_id, "")),
                         )
                     )
             elif (opp.estimated_monthly_savings_usd or 0.0) > 0:
@@ -278,10 +400,14 @@ def build_finops_action_plan(
                     )
                 )
 
-    # 5. Deduplicação (recurso + ação recomendada) mantendo a maior economia
+    # 5. Deduplicação (recurso + ação recomendada) mantendo a maior economia.
+    #    O recurso é identificado por ARN (ou identificador + região), nunca só pelo nome.
     deduped: Dict[tuple, FinOpsActionItem] = {}
     for item in raw_items:
-        key = ((item.resource_id or "").strip().lower(), (item.recommended_action or "").strip().lower())
+        key = (
+            _resource_key(item.resource_arn, item.resource_id, item.region),
+            (item.recommended_action or "").strip().lower(),
+        )
         if key in deduped:
             if item.monthly_savings_usd > deduped[key].monthly_savings_usd:
                 deduped[key] = item
@@ -289,6 +415,24 @@ def build_finops_action_plan(
             deduped[key] = item
 
     plan = list(deduped.values())
+
+    # 5b. Um mesmo recurso pode ter várias ações (ex.: ALB órfão + consolidação de ALBs).
+    #     A economia é contabilizada uma única vez: fica na ação de maior valor e as demais zeram.
+    by_resource: Dict[str, List[FinOpsActionItem]] = {}
+    for item in plan:
+        by_resource.setdefault(_resource_key(item.resource_arn, item.resource_id, item.region), []).append(item)
+    for items in by_resource.values():
+        if len(items) < 2:
+            continue
+        items.sort(key=lambda i: i.monthly_savings_usd, reverse=True)
+        winner = items[0]
+        for other in items[1:]:
+            if other.monthly_savings_usd > 0:
+                other.monthly_savings_usd = 0.0
+                other.annual_savings_usd = 0.0
+                other.rationale = (
+                    f"{other.rationale} (Economia já contabilizada na ação '{winner.recommended_action}'.)"
+                )
 
     # 6. Ordenação: ROI Decrescente (monthly_savings_usd decrescente) com Quick Wins prioritários no desempate
     def _sort_key(item: FinOpsActionItem):

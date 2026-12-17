@@ -75,7 +75,10 @@ PLAYBOOK_DEFINITIONS = {
         "title": "Playbook 6: Auditoria e Desativação de ALBs e Target Groups Ociosos",
         "category": "Balanceamento de Carga",
         "inspection_console_path": "EC2 > Load Balancing > Load Balancers / Target Groups",
-        "inspection_cli_command": "aws elbv2 describe-target-health --region <region> --target-group-arn <tg-arn>",
+        "inspection_cli_command": (
+            "aws elbv2 describe-target-groups --region <region> --load-balancer-arn <alb-arn>\n"
+            "aws elbv2 describe-target-health --region <region> --target-group-arn <tg-arn>"
+        ),
         "decision_criteria": "Confirmar métricas de RequestCount zeradas no CloudWatch nos últimos 14 dias ou ausência de instâncias saudáveis no Target Group.",
         "safe_cleanup_cli_command": "aws elbv2 delete-load-balancer --region <region> --load-balancer-arn <alb-arn> && aws elbv2 delete-target-group --region <region> --target-group-arn <tg-arn>",
         "safety_recommendation": "Apontar tráfego DNS de contingência e remover listeners antes de deletar o Load Balancer.",
@@ -119,6 +122,21 @@ PLAYBOOK_DEFINITIONS = {
         "safety_recommendation": "Exportar dados históricos relevantes para um bucket S3 com arquivamento no Glacier se houver exigência de auditoria.",
     },
 }
+
+
+# Usuários/ACLs criados e gerenciados pela própria AWS em toda região (não podem ser excluídos)
+AWS_MANAGED_CACHE_IDENTIFIERS = {"default", "open-access"}
+
+
+def is_aws_managed_cache_default(identifier: str, name: str = "") -> bool:
+    """True para usuários, ACLs e parameter groups padrão do ElastiCache/MemoryDB."""
+    ident_lower = (identifier or "").strip().lower()
+    name_lower = (name or "").strip().lower()
+    return (
+        ident_lower in AWS_MANAGED_CACHE_IDENTIFIERS
+        or ident_lower.startswith("default.")
+        or name_lower in AWS_MANAGED_CACHE_IDENTIFIERS
+    )
 
 
 class CategoryBreakdownDict(dict):
@@ -180,6 +198,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Armazenamento",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -197,6 +216,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Armazenamento",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -218,6 +238,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Armazenamento",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -243,6 +264,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Rede & Conectividade",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -264,6 +286,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Rede & Conectividade",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -289,6 +312,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Rede & Conectividade",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -313,6 +337,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Balanceamento de Carga",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -334,6 +359,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Balanceamento de Carga",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -353,7 +379,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
             type_lower in ("elasticache:user", "memorydb:user", "memorydb:acl", "memorydb:parametergroup")
             or cfn_lower in ("aws::elasticache::user", "aws::memorydb::user", "aws::memorydb::acl", "aws::memorydb::parametergroup")
         ):
-            if ident_lower == "default" or ident_lower.startswith("default.") or name_lower == "default":
+            if is_aws_managed_cache_default(ident_lower, name_lower):
                 continue
 
             region_has_cluster = r.region in active_cache_regions
@@ -368,6 +394,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Cache & Dados In-Memory",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status=status,
@@ -388,6 +415,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Segurança, Logs & Certificados",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",
@@ -409,6 +437,7 @@ def analyze_orphaned_resources(report_data: InventoryReportData) -> OrphanAnalys
                 category="Segurança, Logs & Certificados",
                 resource_type=r.resource_type,
                 resource_identifier=r.identifier,
+                resource_arn=r.arn or "",
                 resource_name=r.resource_name,
                 region=r.region,
                 status="[CANDIDATO A ÓRFÃO]",

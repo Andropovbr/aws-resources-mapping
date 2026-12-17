@@ -78,6 +78,8 @@ class FinOpsOpportunity:
     affected_resources_count: int
     resource_identifiers: List[str] = field(default_factory=list)
     playbook_id: Optional[str] = None
+    # ARNs paralelos a resource_identifiers (mesma ordem) para correlação inequívoca entre regiões
+    resource_arns: List[str] = field(default_factory=list)
 
 @dataclass
 class FinOpsAnalysisResult:
@@ -124,6 +126,7 @@ class OrphanCandidate:
     confidence_rationale: str
     estimated_monthly_waste_usd: float
     playbook_id: str
+    resource_arn: str = ""
 
 @dataclass
 class OrphanAnalysisResult:
@@ -235,6 +238,7 @@ class FinOpsActionItem:
     annual_savings_usd: float
     rationale: str
     playbook_command: str
+    resource_arn: str = ""
 
 
 
